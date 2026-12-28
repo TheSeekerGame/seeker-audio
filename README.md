@@ -4,6 +4,8 @@ A music studio that runs entirely in the browser, where every note is a harmonic
 
 **Play it at <https://theseekergame.github.io/seeker-audio/>.**
 
+**[SEEKER 2](https://theseekergame.github.io/seeker-audio/v2/) lives in [`v2/`](v2/README.md)**, next to this first version. This one stays as it is, so every link shared from it keeps playing exactly the same song.
+
 SEEKER is part of [The Seeker](https://github.com/TheSeekerGame/the-seeker) and uses the same 48 Hz tuning as the game's music. It has ten synthesized instruments (modal bells, plucked strings, electric piano, additive organ, choir, pads, fourteen kinds of bass, wind, nine drum kits, and grain clouds), tuned resonators and a rhythmic harmonic pitch shifter among its effects, a song generator with eleven styles, and stem export.
 
 ## The tuning

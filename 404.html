@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>SEEKER</title>
+		<script>
+			// Addresses here are case-sensitive; /V2/ means /v2/.
+			if (/\/V2(\/|$)/.test(location.pathname)) location.replace(location.pathname.replace(/\/V2(\/.*)?$/, '/v2/') + location.search + location.hash);
+		</script>
+	</head>
+	<body style="margin: 0; display: grid; place-items: center; min-height: 100vh; background: #000; color: #a9a9b2; font: 13px ui-monospace, Menlo, monospace">
+		<p>nothing here — <a style="color: #ececef" href="/seeker-audio/v2/">open SEEKER</a></p>
+	</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "seeker-audio-v2",
+  "private": true,
+  "type": "module",
+  "description": "SEEKER 2: a harmonic music studio in the browser. No build step; these scripts are for development.",
+  "license": "MIT OR Apache-2.0",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "calibrate": "node tools/calibrate.mjs"
+  }
+}
