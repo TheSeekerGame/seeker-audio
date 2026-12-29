@@ -128,7 +128,7 @@ export class Top {
 
 	// The tone everything is a harmonic of. Surprises keep it.
 	makeBases() {
-		const buttons = BASES.map((hz) => h('button', { role: 'radio', title: `base ${hz} Hz: every pitch and tempo is a harmonic of it. ✦ surprise keeps your choice`, onclick: () => this.app.setBase(hz) }, String(hz)));
+		const buttons = BASES.map((hz) => h('button', { role: 'radio', title: `base ${hz} Hz: every pitch and tempo is a harmonic of it. ✦ surprise draws a new one`, onclick: () => this.app.setBase(hz) }, String(hz)));
 		const el = h('div', { class: 'seg bases', role: 'radiogroup', 'aria-label': 'base in hertz' }, ...buttons, h('span', { class: 'unit' }, 'hz'));
 		el.refresh = (base) =>
 			buttons.forEach((b, i) => {
