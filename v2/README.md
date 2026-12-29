@@ -8,9 +8,9 @@ A music studio that runs entirely in the browser. Press **✦ surprise** and hea
 
 - **✦ surprise** writes a song and plays it from its first beat. The next two are always written, mixed, and waiting, so it answers at once. The style menu narrows it down; *seeker* is the house style: dry, deep, long bars, one still chord, and a sub that never stops.
 - **The base** (48, 42, 36, or 32 Hz) is the tone everything is a harmonic of: pitches, tempos, echoes, and slow movements alike. Surprises keep your choice.
-- **Form** lays the song out in sections. The dots on each layer choose where it plays.
+- **Form** lays the song out in sections. The dots on each layer choose where it plays. *Moves to* gives the sections a note each to stand on, such as 32 Hz and then 36, at one tempo, so the sections themselves play a slow melody; the kick and sub can stay on the first note or move along.
 - **Layers** loop at their own lengths, against bars of 3 to 9 beats, so patterns meet in a new way each time round.
-- **Space & mix** holds the reverb (room, plate, hall, void, mist, with a shimmer), the echo, swing, and loudness.
+- **Space & mix** holds the reverb (room, plate, hall, void, mist, fog, with a shimmer), the echo, swing, and loudness.
 - **Undo** brings back the song before a surprise. **rec** records what you hear, *export stems* in the menu renders every layer to its own WAV, and **share** copies the link.
 
 ## How it sounds the way it does
@@ -20,14 +20,15 @@ Everything you hear is made in one audio worklet (`worklet/processor.js`), by pl
 - **One low end** (`worklet/dsp/lowend.js`). Kick and sub are a single oscillator. A kick is that sine swept down through a whole number of turns; when it lands, the same sine carries on as the sub. The sequencer knows when the next kick comes and bends the sub by a few cents so that it finishes a cycle on that very sample. Nothing is cut or reset while it sounds, nothing clicks, and a high-pass under the note removes the thump that ducking leaves behind.
 - **Room for every hit** (`worklet/dsp/console.js`). Layers are multiplied by one minus the kick's own wave, sample by sample, and by the snare's. The sides give way further than the middle. Beds step back in the centre while something in front of them speaks. The sub clears the way for a snare, and everything above it dips slightly at the peaks of the sub's wave.
 - **Space** (`worklet/dsp/space.js`). A feedback network of eight drifting lines with diffusion and a pitch-shifted shimmer. The dry mix carves the wet one the same way the kick carves the layers.
-- **The rattle** (`worklet/dsp/engines/rattle.js`). Noise in short bursts locked to the sub's phase, once or twice in a cycle or on every nth one: shaking objects, growls, ticks, blades.
+- **The rattle** (`worklet/dsp/engines/rattle.js`). Noise in short bursts locked to the sub's phase, once or twice in a cycle or on every nth one: shaking objects, growls, ticks, blades. Three softer ones (`worklet/dsp/paper.js`) are more felt than heard: *paper* trembling on the sub, different in each ear; *flutter*, quick ticks that swell and shut; and *shadow*, a hiss that breathes with the sub's own wave. The *smooth hats* of the drum kits are made the same way: they swell instead of being struck, close instead of fading, and share nothing between the ears.
 - **The mix makes itself** (`js/audio/automix.js`). A worker plays each song silently, measures every layer and the space, and sets levels, unmasking cuts, tonal balance, reverb level, and loudness. It depends only on the song, so a link sounds the same everywhere.
-- **Thirteen instruments**, among them wide tones made of hundreds of partials, a low-pass-gate pluck, bowed and struck metal, twelve basses whose harmonics are locked to the sub, eleven drum kits, tuned percussion, and grain clouds.
+- **Glitches in tune.** *Motes* are clusters of tiny soft tones that begin on a step and then keep their own time; *bloom* is a harmonic series that opens slowly and now and then comes loose at the top; *slip* lets a moment repeat, sink, or turn back, with every edge a crossfade. All of them sit on the song's own harmonics, and surprises bring them forward where the drums step back.
+- **Eighteen instruments**, among them long tones made of stone, water, or breath, one voice that slides and breathes, felt hammers on old strings, wide tones made of hundreds of partials, a low-pass-gate pluck, bowed and struck metal, twelve basses whose harmonics are locked to the sub, eleven drum kits that go from crisp to deep, tuned percussion, and grain clouds.
 - **Slow computers.** The worklet watches how much of its time it uses and eases off reverb movement, shimmer, and grains before anything can drop out.
 
 ## Links
 
-`?s=g3.<style>[-<base>].<seed>.<check>[.<edits>]` rebuilds a surprise from its seed and applies what was changed since; `?s=z…` holds a whole song. The generator is part of the format: when it changes in a way that changes songs, raise `GENERATOR_VERSION` in `js/generate.js`. New styles, instruments, effects, spaces, and parameters go at the end of their lists, because links store positions.
+`?s=g4.<style>[-<base>].<seed>.<check>[.<edits>]` rebuilds a surprise from its seed and applies what was changed since; `?s=z…` holds a whole song. The generator is part of the format: when it changes in a way that changes songs, raise `GENERATOR_VERSION` in `js/generate.js` and keep the old generator the way `js/gen3/` does, so links made with it go on bringing back the same songs. New styles, instruments, effects, spaces, and parameters go at the end of their lists, because links store positions.
 
 ## Working on it
 

@@ -1,0 +1,450 @@
+// The instruments as generator 3 knew them, unchanged (see generate.js here): the
+// ranges it draws from, and the order its links store parameters in.
+//
+// Instrument and effect definitions shared by the interface and the audio
+// worklet. Each parameter's full range is chosen to sound good; `rand` narrows
+// the range the randomizer draws from. Parameters marked `main` appear first in
+// the sound panel.
+
+const p = (id, label, min, max, def, extra = {}) => ({ id, label, min, max, default: def, ...extra });
+const choice = (id, label, options, def, extra = {}) => ({ id, label, type: 'choice', options, default: def, ...extra });
+
+export const DRUM_ROWS = ['kick', 'snare', 'clap', 'hat', 'open hat', 'tom', 'block', 'shaker'];
+
+// Each kit voices the eight rows its own way. Rows keep their roles across
+// kits: kick, snare, backbeat layer, closed hat, open hat, low percussion,
+// high percussion, and cymbal or shaker.
+export const DRUM_KIT_ROWS = {
+	seeker: ['kick', 'snare', 'rim', 'hat', 'ghost hat', 'tom', 'puff', 'swell'],
+	deep: ['kick', 'snare', 'rim', 'hat', 'open hat', 'tom', 'block', 'shaker'],
+	soft: ['kick', 'snare', 'snap', 'hat', 'open hat', 'tom', 'block', 'shaker'],
+	808: ['kick', 'snare', 'clap', 'hat', 'open hat', 'tom', 'ping', 'maracas'],
+	lofi: ['kick', 'snare', 'rim', 'hat', 'open hat', 'tom', 'block', 'shaker'],
+	metal: ['kick', 'snare', 'clap', 'hat', 'open hat', 'metal', 'anvil', 'shaker'],
+	club: ['kick', 'snare', 'clap', 'hat', 'open hat', 'conga', 'rim', 'shaker'],
+	techno: ['kick', 'snare', 'clap', 'hat', 'open hat', 'perc', 'ride', 'shaker'],
+	dnb: ['kick', 'snare', 'clap', 'hat', 'open hat', 'perc', 'ride', 'shaker'],
+	neuro: ['kick', 'snare', 'clap', 'hat', 'open hat', 'metal', 'pin', 'shaker'],
+	micro: ['kick', 'snare', 'rim', 'hat', 'open hat', 'drop', 'pin', 'shaker'],
+};
+
+export function drumRows(kit) {
+	return DRUM_KIT_ROWS[kit] || DRUM_ROWS;
+}
+
+export const PERC_ROWS = ['low', 'low mid', 'mid', 'high mid', 'high', 'higher', 'top', 'tip'];
+
+// The row names of a layer that plays objects instead of pitches.
+export function rowNames(engine, params) {
+	return engine === 'perc' ? PERC_ROWS : drumRows(params?.style);
+}
+
+export const SPECTRA_SOURCES = ['voices', 'strings', 'glass', 'metal', 'air', 'horns', 'hollow', 'aurora', 'deep', 'organum'];
+
+export const INSTRUMENTS = {
+	bells: {
+		name: 'bells',
+		about: 'struck, brushed, or bowed bars, bowls, tubes, and gongs',
+		params: [
+			choice('material', 'material', ['wood', 'metal', 'glass', 'bell', 'bowl', 'kalimba', 'handpan', 'tube', 'gong', 'prism'], 'bell', { main: true }),
+			p('tone', 'tone', 0, 1, 0.55, { main: true, rand: [0.25, 0.8] }),
+			p('decay', 'decay', 0.2, 12, 2.5, { main: true, curve: 'exp', unit: 's', rand: [0.6, 6] }),
+			p('hardness', 'mallet', 0, 1, 0.5, { main: true, rand: [0.2, 0.8] }),
+			choice('exciter', 'touch', ['mallet', 'brush', 'bow'], 'mallet', { randWeights: [8, 2, 1] }),
+			p('position', 'strike', 0, 1, 0.3, { rand: [0.1, 0.6] }),
+			p('damping', 'damping', 0, 1, 0.4, { rand: [0.2, 0.7] }),
+			p('sustain', 'ring', 0, 1, 1, { rand: [0.6, 1] }),
+			p('width', 'width', 0, 1, 0.6, { rand: [0.3, 0.9] }),
+		],
+	},
+	strings: {
+		name: 'strings',
+		about: 'plucked or hammered strings with a halo of sympathetic strings',
+		params: [
+			choice('touch', 'touch', ['pluck', 'hammer'], 'pluck', { main: true }),
+			p('tone', 'tone', 0, 1, 0.5, { main: true, rand: [0.2, 0.75] }),
+			p('decay', 'decay', 0.3, 15, 3, { main: true, curve: 'exp', unit: 's', rand: [0.8, 6] }),
+			p('stiffness', 'stiffness', 0, 1, 0.15, { main: true, rand: [0, 0.6] }),
+			p('sympathy', 'sympathy', 0, 1, 0.4, { rand: [0.1, 0.7] }),
+			p('position', 'position', 0, 1, 0.25, { rand: [0.1, 0.5] }),
+			p('body', 'body', 0, 1, 0.4, { rand: [0.1, 0.7] }),
+			p('sustain', 'ring', 0, 1, 0.6, { rand: [0.3, 1] }),
+			p('width', 'width', 0, 1, 0.6, { rand: [0.3, 0.9] }),
+		],
+	},
+	keys: {
+		name: 'keys',
+		about: 'struck metal tines in front of a pickup',
+		params: [
+			p('color', 'bark', 0, 1, 0.35, { main: true, rand: [0.1, 0.6] }),
+			p('decay', 'decay', 0.3, 8, 2.5, { main: true, curve: 'exp', unit: 's', rand: [1, 5] }),
+			p('bell', 'bell', 0, 1, 0.3, { main: true, rand: [0, 0.6] }),
+			p('motion', 'motion', 0, 1, 0.25, { main: true, rand: [0, 0.6] }),
+			p('hammer', 'hammer', 0, 1, 0.3, { rand: [0.1, 0.6] }),
+			p('sustain', 'ring', 0, 1, 0.3, { rand: [0.1, 0.6] }),
+			p('width', 'width', 0, 1, 0.5, { rand: [0.2, 0.8] }),
+		],
+	},
+	pluck: {
+		name: 'pluck',
+		about: 'a folding, bending oscillator behind a low-pass gate',
+		params: [
+			choice('model', 'model', ['fold', 'fm', 'formant', 'pulse'], 'fold', { main: true }),
+			p('timbre', 'timbre', 0, 1, 0.45, { main: true, rand: [0.1, 0.8] }),
+			p('decay', 'decay', 0.05, 4, 0.7, { main: true, curve: 'exp', unit: 's', rand: [0.18, 1.8] }),
+			p('bright', 'brightness', 0, 1, 0.45, { main: true, rand: [0.2, 0.7] }),
+			choice('harmonic', 'harmonic', ['1/2', '1', '2', '3', '5', '7', '9'], '2', { randWeights: [1, 3, 3, 3, 1, 2, 1] }),
+			p('snap', 'snap', 0, 1, 0.4, { rand: [0.1, 0.8] }),
+			p('resonance', 'resonance', 0, 1, 0.15, { rand: [0, 0.45] }),
+			p('ring', 'ring', 0, 1, 0.7, { rand: [0.4, 1] }),
+			p('width', 'width', 0, 1, 0.6, { rand: [0.4, 1] }),
+		],
+	},
+	spectra: {
+		name: 'spectra',
+		about: 'wide, breathing tones drawn from hundreds of partials',
+		params: [
+			choice('source', 'source', SPECTRA_SOURCES, 'strings', { main: true }),
+			p('color', 'color', 0, 1, 0.35, { main: true, rand: [0.1, 0.75] }),
+			p('cutoff', 'brightness', 0, 1, 0.55, { main: true, rand: [0.35, 0.75] }),
+			p('motion', 'motion', 0, 1, 0.4, { main: true, rand: [0.2, 0.8] }),
+			p('halo', 'halo', 0, 1, 0.25, { rand: [0, 0.6] }),
+			choice('interval', 'halo at', ['octave', '3/2', '7/4', '1/2'], 'octave', { randWeights: [5, 3, 1, 1] }),
+			p('width', 'width', 0, 1, 0.8, { rand: [0.6, 1] }),
+			p('attack', 'attack', 0.005, 6, 0.5, { curve: 'exp', unit: 's', rand: [0.1, 2.2] }),
+			p('release', 'release', 0.05, 8, 1.8, { curve: 'exp', unit: 's', rand: [0.7, 4] }),
+		],
+	},
+	overtones: {
+		name: 'overtones',
+		about: 'one low note, its harmonics lit up one after another',
+		params: [
+			choice('family', 'harmonics', ['all', 'odd', 'seeker', 'primes', 'fifths', 'sevens', 'fibonacci'], 'seeker', { main: true }),
+			p('sweep', 'spotlight', 0, 1, 0.5, { main: true, rand: [0.2, 0.9] }),
+			p('tone', 'tone', 0, 1, 0.4, { main: true, rand: [0.15, 0.65] }),
+			p('partials', 'partials', 3, 28, 16, { main: true, step: 1, rand: [8, 24] }),
+			p('motion', 'shimmer', 0, 1, 0.45, { rand: [0.2, 0.8] }),
+			p('width', 'width', 0, 1, 0.7, { rand: [0.4, 1] }),
+			p('attack', 'attack', 0.005, 6, 0.3, { curve: 'exp', unit: 's', rand: [0.1, 2] }),
+			p('release', 'release', 0.05, 8, 1.6, { curve: 'exp', unit: 's', rand: [0.6, 4] }),
+		],
+	},
+	pad: {
+		name: 'analog',
+		about: 'drifting analog oscillators through a warm filter',
+		params: [
+			p('shape', 'shape', 0, 1, 0.4, { main: true, rand: [0.1, 0.75] }),
+			choice('interval', 'layer', ['unison', 'octave', '3/2', '3', '7/4', '9/4'], 'octave', { main: true, randWeights: [2, 4, 3, 2, 1, 1] }),
+			p('cutoff', 'brightness', 0, 1, 0.42, { main: true, rand: [0.22, 0.6] }),
+			p('motion', 'motion', 0, 1, 0.4, { main: true, rand: [0.15, 0.7] }),
+			p('resonance', 'resonance', 0, 1, 0.15, { rand: [0, 0.4] }),
+			p('ensemble', 'drift', 0, 1, 0.6, { rand: [0.35, 0.95] }),
+			p('attack', 'attack', 0.005, 4, 0.6, { curve: 'exp', unit: 's', rand: [0.1, 2] }),
+			p('release', 'release', 0.05, 8, 1.8, { curve: 'exp', unit: 's', rand: [0.6, 3.5] }),
+		],
+	},
+	bass: {
+		name: 'bass',
+		about: 'twelve basses, every harmonic locked to one sub',
+		params: [
+			choice('model', 'model', ['deep', 'twin', 'analog', 'acid', 'square', 'fm', 'reese', 'liquid', 'grit', 'fold', 'pulsar', 'neuro'], 'deep', { main: true }),
+			p('character', 'character', 0, 1, 0.4, {
+				main: true,
+				rand: [0.1, 0.75],
+				labels: { deep: 'harmonics', twin: 'drift', analog: 'shape', acid: 'resonance', square: 'pulse', fm: 'harmonic', reese: 'movement', liquid: 'movement', grit: 'grit', fold: 'octave', pulsar: 'vowel', neuro: 'movement' },
+			}),
+			p('cutoff', 'brightness', 0, 1, 0.35, { main: true, rand: [0.15, 0.55] }),
+			p('sub', 'sub', 0, 1, 0.8, { main: true, rand: [0.7, 0.95] }),
+			p('top', 'top', 0, 1, 0.5, { main: true, rand: [0.3, 0.7] }),
+			p('envelope', 'pluck', 0, 1, 0.35, { rand: [0.05, 0.75], labels: { fm: 'bite', pulsar: 'talk', neuro: 'sweep' } }),
+			p('drive', 'drive', 0, 1, 0.2, { rand: [0, 0.4], labels: { fm: 'growl', fold: 'fold', neuro: 'fold' } }),
+			p('decay', 'decay', 0.05, 2, 0.4, { curve: 'exp', unit: 's', rand: [0.15, 0.9] }),
+			p('warmth', 'warmth', 0, 1, 0.3, { rand: [0.1, 0.5] }),
+			p('glide', 'glide', 0, 0.3, 0, { rand: [0, 0] }),
+			// Every note dives down onto its pitch.
+			p('dive', 'dive', 0, 1, 0, { rand: [0, 0] }),
+		],
+	},
+	wind: {
+		name: 'wind',
+		about: 'breath, flutes, and soft reeds',
+		params: [
+			p('purity', 'purity', 0, 1, 0.55, { main: true, rand: [0.3, 0.85] }),
+			p('reed', 'reed', 0, 1, 0.2, { main: true, rand: [0, 0.7] }),
+			p('harmonics', 'overtones', 0, 1, 0.35, { main: true, rand: [0.1, 0.7] }),
+			p('noise', 'air', 0, 1, 0.3, { main: true, rand: [0.1, 0.55] }),
+			p('tone', 'tone', 0, 1, 0.5, { rand: [0.25, 0.75] }),
+			p('vibrato', 'vibrato', 0, 1, 0.25, { rand: [0, 0.5] }),
+			p('attack', 'attack', 0.01, 4, 0.25, { curve: 'exp', unit: 's', rand: [0.05, 1] }),
+			p('release', 'release', 0.05, 8, 0.8, { curve: 'exp', unit: 's', rand: [0.3, 2.5] }),
+			p('width', 'width', 0, 1, 0.5, { rand: [0.2, 0.8] }),
+		],
+	},
+	drums: {
+		name: 'drums',
+		about: 'eleven kits, their kick made by the same oscillator as the sub',
+		drums: true,
+		params: [
+			choice('style', 'kit', ['seeker', 'deep', 'soft', '808', 'lofi', 'metal', 'club', 'techno', 'dnb', 'neuro', 'micro'], 'deep', { main: true }),
+			p('tone', 'tone', 0, 1, 0.5, { main: true, rand: [0.3, 0.7] }),
+			p('decay', 'decay', 0, 1, 0.45, { main: true, rand: [0.2, 0.7] }),
+			p('punch', 'punch', 0, 1, 0.45, { main: true, rand: [0.25, 0.7] }),
+			p('tune', 'tune', 0, 5, 0, { step: 1, rand: [0, 0] }),
+			p('width', 'width', 0, 1, 0.5, { rand: [0.35, 0.75] }),
+			// Hats and small percussion step around the stereo field in a loop of so many
+			// steps, whatever the pattern's own length.
+			p('orbit', 'pan loop', 1, 9, 5, { step: 1, rand: [3, 7] }),
+			// How far ahead of each kick and snare the sidechained layers fall silent.
+			p('gap', 'gap', 0, 1, 0.2, { rand: [0, 0.4] }),
+		],
+	},
+	perc: {
+		name: 'percussion',
+		about: 'eight small tuned objects, made for loops of odd lengths',
+		drums: true,
+		params: [
+			choice('kit', 'material', ['glass', 'wood', 'metal', 'water', 'electric', 'skin', 'dust'], 'glass', { main: true }),
+			p('tone', 'tone', 0, 1, 0.5, { main: true, rand: [0.25, 0.75] }),
+			p('decay', 'decay', 0, 1, 0.45, { main: true, rand: [0.2, 0.7] }),
+			p('snap', 'snap', 0, 1, 0.4, { main: true, rand: [0.15, 0.7] }),
+			p('tune', 'tune', -6, 6, 0, { step: 1, rand: [-3, 3] }),
+			p('orbit', 'pan loop', 1, 9, 5, { step: 1, rand: [3, 7] }),
+			p('width', 'width', 0, 1, 0.7, { rand: [0.5, 1] }),
+		],
+	},
+	cloud: {
+		name: 'cloud',
+		about: 'clouds of tiny grains of voices, glass, bowed metal, felt, and rain',
+		params: [
+			choice('source', 'source', ['voices', 'glass', 'strings', 'air', 'metal', 'felt', 'rain', 'organum'], 'voices', { main: true }),
+			p('position', 'position', 0, 1, 0.35, { main: true, rand: [0.1, 0.8] }),
+			p('size', 'grain size', 0.02, 0.6, 0.16, { main: true, curve: 'exp', unit: 's', rand: [0.06, 0.35] }),
+			p('density', 'density', 2, 80, 18, { main: true, curve: 'exp', unit: '/s', rand: [6, 36] }),
+			p('spray', 'spray', 0, 1, 0.3, { rand: [0.05, 0.6] }),
+			p('harmonics', 'harmonics', 0, 1, 0.25, { rand: [0, 0.6] }),
+			p('reverse', 'reverse', 0, 1, 0.15, { rand: [0, 0.5] }),
+			p('pulse', 'pulse', 0, 1, 0, { rand: [0, 0.4] }),
+			p('attack', 'attack', 0.005, 4, 0.3, { curve: 'exp', unit: 's', rand: [0.05, 1.2] }),
+			p('release', 'release', 0.05, 8, 1.5, { curve: 'exp', unit: 's', rand: [0.5, 3] }),
+			p('width', 'width', 0, 1, 0.8, { rand: [0.5, 1] }),
+		],
+	},
+	rattle: {
+		name: 'rattle',
+		about: 'things in the room that shake in time with the sub, cycle by cycle',
+		params: [
+			choice('mode', 'mode', ['shake', 'growl', 'tick', 'blades', 'chain'], 'tick', { main: true }),
+			choice('object', 'object', ['air', 'wires', 'glass', 'sheet', 'wood', 'sand'], 'wires', { main: true }),
+			p('every', 'every nth cycle', 1, 16, 4, { main: true, step: 1, rand: [2, 8] }),
+			p('tone', 'tone', 0, 1, 0.5, { main: true, rand: [0.3, 0.75] }),
+			p('length', 'length', 0, 1, 0.25, { rand: [0.05, 0.5] }),
+			p('follow', 'follow', 0, 1, 0.8, { rand: [0.6, 1] }),
+			p('width', 'width', 0, 1, 0.8, { rand: [0.6, 1] }),
+			p('attack', 'attack', 0.002, 2, 0.02, { curve: 'exp', unit: 's', rand: [0.005, 0.3] }),
+			p('release', 'release', 0.02, 4, 0.2, { curve: 'exp', unit: 's', rand: [0.08, 0.6] }),
+		],
+	},
+};
+
+export const INSTRUMENT_ORDER = ['bells', 'strings', 'keys', 'pluck', 'spectra', 'overtones', 'pad', 'bass', 'wind', 'drums', 'perc', 'cloud', 'rattle'];
+
+// A knob position in [0, 1] for a value, following the parameter's curve.
+export function toNorm(param, value) {
+	if (param.curve === 'exp') return Math.log(value / param.min) / Math.log(param.max / param.min);
+	return (value - param.min) / (param.max - param.min);
+}
+
+// Four significant digits keep short exponential ranges (a 5 ms attack) precise.
+export function fromNorm(param, norm) {
+	const t = Math.min(1, Math.max(0, norm));
+	const value = param.curve === 'exp' ? param.min * (param.max / param.min) ** t : param.min + (param.max - param.min) * t;
+	if (param.step) return Math.round(value / param.step) * param.step;
+	return Number(value.toPrecision(4));
+}
+
+// Stored values sit on a grid of 200 knob positions, finer than the ear can
+// tell apart, so share links store each as a small integer.
+export const PARAM_GRID = 200;
+
+export function gridStep(param, value) {
+	return Math.round(Math.min(1, Math.max(0, toNorm(param, value))) * PARAM_GRID);
+}
+
+export function snapParam(param, value) {
+	if (param.step) return Math.round(value / param.step) * param.step;
+	return Math.min(param.max, Math.max(param.min, fromNorm(param, gridStep(param, value) / PARAM_GRID)));
+}
+
+// A parameter's label can depend on another choice, such as the bass model.
+export function paramLabel(param, params) {
+	return (param.labels && params && param.labels[params.model]) || param.label;
+}
+
+export function instrumentDefaults(id) {
+	const def = INSTRUMENTS[id];
+	const out = {};
+	if (!def) return out;
+	for (const param of def.params) out[param.id] = param.default;
+	return out;
+}
+
+// Effects inserted on a layer, before its fader.
+export const EFFECTS = {
+	resonator: {
+		name: 'resonator',
+		about: 'six tuned resonators that make anything ring in the palette',
+		params: [
+			choice('mode', 'body', ['modal', 'strings'], 'modal'),
+			p('decay', 'decay', 0.1, 10, 2, { curve: 'exp', unit: 's', rand: [0.6, 5] }),
+			p('color', 'color', 0, 1, 0.5, { rand: [0.25, 0.75] }),
+			p('chord', 'chord', 0, 1, 0.5, { rand: [0, 1] }),
+			p('mix', 'mix', 0, 1, 0.5, { rand: [0.3, 0.7] }),
+		],
+	},
+	shifter: {
+		name: 'shifter',
+		about: 'records the beat and replays it at harmonic pitches',
+		params: [
+			p('shift', 'shift', -12, 12, 6, { step: 1, rand: [-6, 12] }),
+			choice('length', 'length', ['1/16', '1/8', '1/8t', '1/4', '1/2'], '1/8'),
+			choice('mode', 'mode', ['once', 'loop', 'bounce'], 'loop'),
+			p('feedback', 'feedback', 0, 0.95, 0.3, { rand: [0, 0.6] }),
+			p('spread', 'spread', 0, 1, 0.5, { rand: [0.2, 0.9] }),
+			p('mix', 'mix', 0, 1, 0.4, { rand: [0.25, 0.6] }),
+		],
+	},
+	filter: {
+		name: 'filter',
+		about: 'one knob: darker to the left, thinner to the right',
+		params: [
+			p('position', 'filter', -1, 1, -0.3, { rand: [-0.6, 0.4] }),
+			p('resonance', 'resonance', 0, 1, 0.2, { rand: [0, 0.5] }),
+			p('sweep', 'sweep', 0, 1, 0, { rand: [0, 0.6] }),
+		],
+	},
+	drive: {
+		name: 'drive',
+		about: 'warm tape saturation',
+		params: [
+			p('amount', 'drive', 0, 1, 0.35, { rand: [0.15, 0.6] }),
+			p('tone', 'tone', 0, 1, 0.5, { rand: [0.3, 0.7] }),
+			p('mix', 'mix', 0, 1, 0.8, { rand: [0.5, 1] }),
+		],
+	},
+	chorus: {
+		name: 'chorus',
+		about: 'slow shimmering width',
+		params: [
+			p('depth', 'depth', 0, 1, 0.5, { rand: [0.3, 0.8] }),
+			p('rate', 'rate', 0, 1, 0.3, { rand: [0.1, 0.6] }),
+			p('mix', 'mix', 0, 1, 0.5, { rand: [0.3, 0.7] }),
+		],
+	},
+	lofi: {
+		name: 'lo-fi',
+		about: 'worn tape and old samplers',
+		params: [
+			p('crush', 'crush', 0, 1, 0.3, { rand: [0.1, 0.5] }),
+			p('wobble', 'wobble', 0, 1, 0.3, { rand: [0.1, 0.6] }),
+			p('dust', 'dust', 0, 1, 0.25, { rand: [0.05, 0.5] }),
+			p('tone', 'tone', 0, 1, 0.5, { rand: [0.3, 0.7] }),
+			p('mix', 'mix', 0, 1, 1, { rand: [0.6, 1] }),
+		],
+	},
+	tremolo: {
+		name: 'tremolo',
+		about: 'pulsing volume or panning in time with the beat',
+		params: [
+			choice('rate', 'rate', ['1/2', '1/4', '1/8', '1/8t', '1/16'], '1/8'),
+			p('depth', 'depth', 0, 1, 0.5, { rand: [0.2, 0.7] }),
+			choice('mode', 'mode', ['volume', 'pan'], 'pan'),
+		],
+	},
+	pump: {
+		name: 'pump',
+		about: 'ducks on every beat, as if the kick pushed the sound aside',
+		params: [
+			choice('rate', 'rate', ['1/2', '1/4', '1/8'], '1/4'),
+			p('depth', 'depth', 0, 1, 0.6, { rand: [0.4, 0.8] }),
+			p('release', 'release', 0, 1, 0.5, { rand: [0.3, 0.7] }),
+		],
+	},
+	squash: {
+		name: 'squash',
+		about: 'three-band upward and downward compression: hidden grit and fizz come forward',
+		params: [
+			p('depth', 'depth', 0, 1, 0.5, { rand: [0.3, 0.8] }),
+			p('upward', 'upward', 0, 1, 0.6, { rand: [0.4, 0.9] }),
+			p('time', 'time', 0, 1, 0.3, { rand: [0.1, 0.5] }),
+		],
+	},
+	phaser: {
+		name: 'phaser',
+		about: 'slow notches moving through the sound',
+		params: [
+			p('rate', 'rate', 0, 1, 0.25, { rand: [0.05, 0.5] }),
+			p('depth', 'depth', 0, 1, 0.6, { rand: [0.3, 0.9] }),
+			p('center', 'center', 0, 1, 0.5, { rand: [0.25, 0.75] }),
+			p('feedback', 'feedback', 0, 1, 0.3, { rand: [0, 0.6] }),
+			p('mix', 'mix', 0, 1, 0.5, { rand: [0.3, 0.6] }),
+		],
+	},
+	gate: {
+		name: 'gate',
+		about: 'opens and closes in a Euclidean rhythm of any length',
+		params: [
+			p('steps', 'steps', 2, 24, 16, { step: 1, rand: [5, 16] }),
+			p('hits', 'hits', 1, 24, 7, { step: 1, rand: [3, 9] }),
+			choice('rate', 'rate', ['1/4', '1/8', '1/8t', '1/16', '1/32'], '1/16', { randWeights: [0, 1, 1, 6, 1] }),
+			p('length', 'length', 0.05, 1, 0.55, { rand: [0.3, 0.9] }),
+			p('depth', 'depth', 0, 1, 0.8, { rand: [0.5, 1] }),
+			p('soft', 'soft', 0, 1, 0.3, { rand: [0.1, 0.6] }),
+		],
+	},
+	ring: {
+		name: 'ring',
+		about: 'multiplies the sound by a harmonic of the base, or by the sub itself',
+		params: [
+			choice('harmonic', 'by', ['sub', '1/2', '1', '3', '5', '7', '9'], '1', { randWeights: [2, 1, 3, 3, 1, 3, 1] }),
+			p('octave', 'octave', 0, 4, 1, { step: 1, rand: [0, 3] }),
+			p('spread', 'spread', 0, 1, 0.5, { rand: [0.2, 1] }),
+			p('mix', 'mix', 0, 1, 0.35, { rand: [0.15, 0.5] }),
+		],
+	},
+	smear: {
+		name: 'smear',
+		about: 'washes a sound into a soft cloud without an echo',
+		params: [
+			p('size', 'size', 0, 1, 0.5, { rand: [0.25, 0.9] }),
+			p('feedback', 'length', 0, 1, 0.45, { rand: [0.2, 0.75] }),
+			p('tone', 'tone', 0, 1, 0.5, { rand: [0.3, 0.7] }),
+			p('mix', 'mix', 0, 1, 0.45, { rand: [0.25, 0.65] }),
+		],
+	},
+	scatter: {
+		name: 'scatter',
+		about: 'catches grains of the sound and throws them around, some reversed',
+		params: [
+			p('size', 'size', 0, 1, 0.4, { rand: [0.15, 0.8] }),
+			p('density', 'density', 0, 1, 0.4, { rand: [0.2, 0.7] }),
+			p('pitch', 'pitch', 0, 1, 0.4, { rand: [0, 0.9] }),
+			p('reverse', 'reverse', 0, 1, 0.3, { rand: [0, 0.7] }),
+			p('spray', 'spray', 0, 1, 0.4, { rand: [0.1, 0.8] }),
+			p('width', 'width', 0, 1, 0.8, { rand: [0.5, 1] }),
+			p('mix', 'mix', 0, 1, 0.4, { rand: [0.25, 0.6] }),
+		],
+	},
+};
+
+// New effects go at the end: share links store an effect by its position here.
+export const EFFECT_ORDER = ['resonator', 'shifter', 'filter', 'drive', 'chorus', 'lofi', 'tremolo', 'pump', 'squash', 'phaser', 'gate', 'ring', 'smear', 'scatter'];
+
+export function effectDefaults(type) {
+	const out = {};
+	for (const param of EFFECTS[type]?.params || []) out[param.id] = param.default;
+	return out;
+}
+
+// Rate choices shared by effects, in beats per cycle. Each is the period of a
+// valid harmonic rate.
+export const RATE_BEATS = { '1/2': 2, '1/4': 1, '1/8': 0.5, '1/8t': 1 / 3, '1/16': 0.25, '1/32': 0.125 };

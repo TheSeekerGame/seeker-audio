@@ -63,13 +63,17 @@ const SHARES = {
 	dark: { low: -9.5, lowmid: -9, mid: -13.5, himid: -25.5, high: -27 },
 	bright: { low: -9.5, lowmid: -11.5, mid: -12.5, himid: -15, high: -16.5 },
 };
+// Rattles that should be felt before they are heard.
+const HUSHED = { paper: -4.5, shadow: -2, flutter: -0.5 };
 const CENTRES = { lowmid: 225, mid: 900, himid: 3500, high: 8000 };
 
 // The energy a layer sends to the space at a usual setting, against its own.
 const TYPICAL_SEND = -12;
 const TYPICAL_RETURN = 3.2;
 // What each instrument usually needs, in dB, for the moment before it is measured.
-const TYPICAL_GAIN = { bells: 7, strings: 4, keys: 6, pluck: 9.5, spectra: 1.5, overtones: 10, pad: 9.5, wind: 11, perc: 9, cloud: 7, rattle: 1.5 };
+const TYPICAL_GAIN = { bells: 7, strings: 4, keys: 6, pluck: 9.5, spectra: 1.5, overtones: 10, pad: 9.5, wind: 11, perc: 9, cloud: 7, rattle: 1.5, matter: -1, line: 4.5, felt: 6.5, motes: 12.5, bloom: 0 };
+// Instruments that may wait for a quiet section before they are heard at all.
+const PATIENT = new Set(['matter', 'line', 'felt', 'motes', 'bloom']);
 
 const db = (x) => 10 * Math.log10(x + 1e-14);
 const gain = (d) => 10 ** (d / 20);
@@ -102,7 +106,9 @@ function listenSeconds(comp) {
 
 function play(comp, sources, mix, heard) {
 	const studio = new Studio(MIX_SR, { sources, quality: 2 });
-	const level = { ...comp, layers: comp.layers.map((l) => ({ ...l, volume: REFERENCE_VOLUME })) };
+	// What stays out of the first section is listened to as if it played there.
+	const early = (l) => PATIENT.has(l.engine) && l.sections !== -1 && !(l.sections & 1);
+	const level = { ...comp, layers: comp.layers.map((l) => ({ ...l, volume: REFERENCE_VOLUME, ...(early(l) ? { sections: -1 } : {}) })) };
 	for (const msg of songMessages(level, { mix })) studio.handle(msg);
 	studio.bypassMaster = true;
 	studio.console.taps = Array.from({ length: SPACE_TAP + 2 }, (_, i) => (i < comp.layers.length || i === SPACE_TAP ? [new Float32Array(BLOCK), new Float32Array(BLOCK)] : null));
@@ -162,8 +168,8 @@ function planStrips(comp, heard) {
 		// Where the front leads, the kick and sub step back a little instead.
 		if (target === undefined) return { gain: round(gain(-0.55 * character.front)), bands: [] };
 		const now = heard[i].loud;
-		if (now < -90) return { gain: 1, bands: [] };
-		const offset = (ROLE_OFFSET[comp.style]?.[layer.role] || 0) + (layer.role === 'rattle' ? 0 : character.front);
+		if (now < -90) return { gain: PATIENT.has(layer.engine) ? round(gain(TYPICAL_GAIN[layer.engine])) : 1, bands: [] };
+		const offset = (ROLE_OFFSET[comp.style]?.[layer.role] || 0) + (layer.role === 'rattle' ? (HUSHED[layer.params.mode] || 0) / 0.75 : character.front);
 		return { gain: round(gain(clamp(target + offset * 0.75 - now, -26, 26))), bands: [] };
 	});
 	const power = comp.layers.map((_, i) => shaped(heard[i].bands, strips[i].gain, []));

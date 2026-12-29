@@ -83,6 +83,13 @@ export function foldValue(harmonic) {
 	return num / den;
 }
 
+// A harmonic as the smallest step from the root, up or down: 9/8, 5/4, 3/4, 7/8.
+// Sections of a song stand on these.
+export function nearestStep(harmonic) {
+	const [num, den] = foldHarmonic(harmonic);
+	return num / den > Math.SQRT2 ? [num, den * 2] : [num, den];
+}
+
 // Splits a palette index into its degree and octave.
 export function splitIndex(paletteLength, index) {
 	const octave = Math.floor(index / paletteLength);

@@ -25,7 +25,8 @@ function gcd(a, b) {
 // Bars until the song starts over: its sections, or, for a song without them, the
 // bars until the harmony and every pattern line up again.
 export function cycleBars(comp) {
-	if (comp.form.count > 1) return comp.form.bars * comp.form.count;
+	const { bars, count, tones } = comp.form;
+	if (count > 1 || tones.length > 1) return (bars * count * tones.length) / gcd(count, tones.length);
 	const bar = comp.meter * UNITS_PER_BEAT;
 	let units = comp.harmony.length * bar;
 	for (const layer of comp.layers) {

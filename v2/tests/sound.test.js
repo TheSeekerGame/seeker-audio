@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { render, song, SR } from './helpers.js';
+import { render, song, toneDb, SR } from './helpers.js';
 import { INSTRUMENTS, INSTRUMENT_ORDER, EFFECTS, EFFECT_ORDER } from '../js/instruments.js';
 import { SPACES } from '../js/state.js';
 import { CEILING } from '../worklet/dsp/master.js';
@@ -71,4 +71,67 @@ test('a new song replaces the old one without a click, and starts at once', () =
 	};
 	assert.ok(step(0.99, 1.1) < step(0.5, 0.98) * 2 + 1e-4, `${step(0.99, 1.1)} against ${step(0.5, 0.98)}`);
 	assert.equal(BLOCK, 128);
+});
+
+test('sections can stand on different grounds while the sub stays', () => {
+	const at = (part) => {
+		const comp = song([{ engine: part === 'bass' ? 'bass' : 'spectra', role: part, octave: 0, pattern: { rate: 1, length: 4, notes: [[0, 0, 4, 0.8, 1]] }, space: 0 }], { base: 48, root: part === 'bass' ? 0 : 2, tempo: [1, 2], meter: 4, form: { bars: 4, count: 2, fills: false, tones: [1, 9], ground: true } });
+		comp.layers[0].octave = 0;
+		if (part !== 'bass') Object.assign(comp.layers[0].params, { attack: 0.01, release: 0.05 });
+		const { L } = render(comp, 12, { master: false });
+		const section = (4 * 4 * 60) / 48 / 2;
+		return [L.subarray(Math.round((section - 4) * SR), Math.round((section - 1) * SR)), L.subarray(Math.round((section + 1) * SR), Math.round((section + 4) * SR))];
+	};
+	const [a, b] = at('drone');
+	assert.ok(toneDb(a, 192) > toneDb(a, 216) + 20, `first ${toneDb(a, 192)} ${toneDb(a, 216)}`);
+	assert.ok(toneDb(b, 216) > toneDb(b, 192) + 20, `second ${toneDb(b, 192)} ${toneDb(b, 216)}`);
+	const [c, d] = at('bass');
+	assert.ok(toneDb(c, 48) > -6 && toneDb(d, 48) > -6, `sub ${toneDb(c, 48)} ${toneDb(d, 48)}`);
+});
+
+test('depth rounds and darkens the drums without losing them', () => {
+	const hats = (depth) => {
+		const comp = song([{ engine: 'drums', role: 'drums', pattern: { rate: 4, length: 4, notes: [[0, 3, 1, 0.8, 1], [2, 4, 1, 0.8, 1]] }, space: 0 }], { base: 48 });
+		comp.layers[0].params.depth = depth;
+		const { L } = render(comp, 3, { master: false });
+		let all = 0;
+		let edge = 0;
+		for (let i = 1; i < L.length; i++) {
+			all += L[i] ** 2;
+			edge += (L[i] - L[i - 1]) ** 2;
+		}
+		return { loud: 10 * Math.log10(all / L.length), bright: 10 * Math.log10(edge / all) };
+	};
+	const crisp = hats(0);
+	const deep = hats(0.7);
+	assert.ok(deep.bright < crisp.bright - 3, `${crisp.bright} ${deep.bright}`);
+	assert.ok(deep.loud > crisp.loud - 14, `${crisp.loud} ${deep.loud}`);
+});
+
+test('soft rattles and smooth hats have no edge, and each ear hears its own', () => {
+	const measure = (layers) => {
+		const comp = song(layers, { base: 48, tempo: [1, 2] });
+		const { L, R } = render(comp, 4, { master: false });
+		let same = 0;
+		let all = 0;
+		for (let i = SR; i < L.length; i++) {
+			same += L[i] * R[i];
+			all += (L[i] ** 2 + R[i] ** 2) / 2;
+		}
+		return { alike: same / all, loud: 10 * Math.log10(all / (L.length - SR)) };
+	};
+	for (const mode of ['paper', 'flutter', 'shadow']) {
+		const layer = { engine: 'rattle', role: 'rattle', pattern: { rate: 1, length: 4, notes: [[0, 0, 4, 0.8, 1]] }, gate: 1, space: 0 };
+		const base = song([layer]).layers[0].params;
+		const { alike, loud } = measure([{ ...layer, params: { ...base, mode, object: 'air', every: mode === 'flutter' ? 4 : 1, width: 0.8 } }]);
+		assert.ok(loud > -60 && loud < -15, `${mode} ${loud}`);
+		// The console widens rattles a little further, so the ears lean apart.
+		assert.ok(alike < 0.1 && alike > -0.45, `${mode} ${alike}`);
+	}
+	const hats = { engine: 'drums', role: 'drums', pattern: { rate: 2, length: 1, notes: [[0, 3, 1, 0.8, 1]] }, space: 0 };
+	const base = song([hats]).layers[0].params;
+	const struck = measure([{ ...hats, params: { ...base, smooth: 0, width: 0.8 } }]);
+	const smooth = measure([{ ...hats, params: { ...base, smooth: 1, width: 0.8 } }]);
+	assert.ok(struck.alike > 0.2 && Math.abs(smooth.alike) < 0.12, `${struck.alike} ${smooth.alike}`);
+	assert.ok(Math.abs(struck.loud - smooth.loud) < 5, `${struck.loud} ${smooth.loud}`);
 });

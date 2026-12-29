@@ -26,7 +26,7 @@ export const MAX_FX = 4;
 export const MAX_BARS = 8;
 export const MAX_SECTIONS = 8;
 export const METERS = [3, 4, 5, 6, 7, 9];
-export const SPACES = ['room', 'plate', 'hall', 'void', 'mist'];
+export const SPACES = ['room', 'plate', 'hall', 'void', 'mist', 'fog'];
 
 // Category colors, used to tell layers apart.
 export const LAYER_COLORS = ['#78b6e6', '#e0a24a', '#e469a4', '#6ea34f', '#1fb39f', '#8a8ff0', '#cd5354', '#c8b04a'];
@@ -90,8 +90,10 @@ export function newComposition(base = FUNDAMENTAL_HZ) {
 		// Beats in a bar.
 		meter: 4,
 		harmony: [0],
-		// The song in sections of so many bars; one section means it simply loops.
-		form: { bars: 8, count: 1, fills: false },
+		// The song in sections of so many bars; one section means it simply loops. Each
+		// section can stand on another harmonic of the base (tones, taken in turn), with
+		// the kick and sub staying on the ground or moving along.
+		form: { bars: 8, count: 1, fills: false, tones: [1], ground: true },
 		layers: [],
 		space: { kind: 'hall', size: 0.55, tone: 0.5, shimmer: 0, clear: 0.6 },
 		echo: { time: 2, feedback: 0.35, tone: 0.45 },
@@ -210,6 +212,8 @@ export function cleanComposition(raw) {
 			bars: [4, 8, 16].includes(raw.form?.bars) ? raw.form.bars : 8,
 			count: Math.round(num(raw.form?.count, 1, MAX_SECTIONS, 1)),
 			fills: !!raw.form?.fills,
+			tones: cleanTones(raw.form?.tones),
+			ground: raw.form?.ground !== false,
 		},
 		layers: (Array.isArray(raw.layers) ? raw.layers : []).slice(0, MAX_LAYERS).map(cleanLayer),
 		space: {
@@ -226,6 +230,14 @@ export function cleanComposition(raw) {
 		},
 		master: { volume: pct(raw.master?.volume, 0, 1, 0.85) },
 	};
+}
+
+// The harmonics a song's sections may stand on. 9 on a base of 32 Hz is 36 Hz.
+export const SECTION_TONES = [1, 9, 19, 5, 21, 3, 7];
+
+function cleanTones(raw) {
+	const tones = (Array.isArray(raw) ? raw : []).slice(0, MAX_SECTIONS).map((h) => (SECTION_TONES.includes(h) ? h : 1));
+	return tones.some((h) => h !== 1) ? tones : [1];
 }
 
 // Where a generated song came from: generator version, seed, and the style

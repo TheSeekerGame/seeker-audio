@@ -75,6 +75,11 @@ export const INSTRUMENT_ICONS = {
 	wind: icon('<path d="M3 9h11a3 3 0 1 0-3-3"/><path d="M3 14h15a3 3 0 1 1-3 3"/><path d="M3 19h6" opacity=".5"/>'),
 	drums: icon('<ellipse cx="12" cy="9" rx="8" ry="3"/><path d="M4 9v7c0 1.7 3.6 3 8 3s8-1.3 8-3V9"/><path d="m15 3-3 6M9 3l3 6" opacity=".6"/>'),
 	cloud: icon('<circle cx="6" cy="12" r="1.3"/><circle cx="10" cy="8" r="1"/><circle cx="12" cy="13" r="1.6"/><circle cx="16" cy="9" r="1.2"/><circle cx="18" cy="14" r="1"/><circle cx="9" cy="16.5" r=".9"/><circle cx="15" cy="17" r=".8"/>'),
+	matter: icon('<path d="M5 15c-1.500-5 2-10 7-10s8.500 4 7 9-4.500 5.500-8 5.500S6 18.500 5 15z"/><path d="M8.500 14c0-3 1.500-5 4-5.500M12 16c2 0 3.500-1.500 3.500-3.500" opacity=".5"/>'),
+	line: icon('<path d="M3 16c3.500 0 3.500-8 7-8s3 6 6 6 2.500-4 5-4"/><circle cx="3.500" cy="16" r="1.200" fill="currentColor"/>'),
+	felt: icon('<path d="M4 18h16M4 14h16" opacity=".5"/><path d="M9 11c0-3 1-5 3.500-5S16 8 16 11z"/><path d="M12.500 6V3"/>'),
+	motes: icon('<path d="M4 15v-2M7 16v-5M10 14v-1M15 12V9M18 13V7M20.500 11V9"/><path d="M12.500 18v-1M15 19v-2" opacity=".5"/>'),
+	bloom: icon('<path d="M12 20V9"/><path d="M12 14c-4 0-6-2.500-6.500-6 4 0 6 2 6.500 6zM12 12c.5-4 2.500-6 6.500-6-.5 3.500-2.500 6-6.500 6z"/><path d="M12 6V3.500" opacity=".5"/>'),
 };
 
 export function iconEl(name) {

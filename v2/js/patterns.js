@@ -371,7 +371,7 @@ export function callPattern(h, rng) {
 }
 
 // Repeating figures. The rhythm and the notes usually have different lengths.
-export function arpPattern(h, rng, { rates = [[4, 6], [2, 2], [3, 1.5], [6, 0.5], [5, 0.5]], busy = 0.62, odd = 0.6, avoid = null } = {}) {
+export function arpPattern(h, rng, { rates = [[4, 6], [2, 2], [3, 1.5], [6, 0.5], [5, 0.5]], busy = 0.62, odd = 0.6, avoid = null, kinds = [['up', 2], ['down', 2], ['arch', 2], ['skip', 2.5], ['pedal', 2], ['walk', 2]] } = {}) {
 	const { n, chord } = h;
 	const rate = avoid?.rate || rng.weighted(rates);
 	const bar = rate * 4;
@@ -379,7 +379,7 @@ export function arpPattern(h, rng, { rates = [[4, 6], [2, 2], [3, 1.5], [6, 0.5]
 	const tones = [...new Set(chord.flatMap((r) => [r, r + n]))].filter((r) => r >= 0 && r <= 2 * n + 2).sort((a, b) => a - b);
 	const from = rng.int(0, Math.max(0, tones.length - 5));
 	const list = tones.slice(from, from + rng.int(3, 5));
-	const kind = rng.weighted([['up', 2], ['down', 2], ['arch', 2], ['skip', 2.5], ['pedal', 2], ['walk', 2]]);
+	const kind = rng.weighted(kinds);
 	let colour;
 	if (kind === 'up') colour = list;
 	else if (kind === 'down') colour = list.slice().reverse();
@@ -581,6 +581,64 @@ export function chordPattern(h, rng, kind) {
 	}
 }
 
+// Every voice on a clock of its own. Each has two or three tones it goes between and
+// comes back after a prime number of steps, so the voices never fall into line and
+// the chord they make is never quite the one before. The low ones turn slowest.
+export function tidePattern(h, rng, { voices = 3, low = false } = {}) {
+	const { n } = h;
+	const rate = low ? 0.5 : rng.weighted([[1, 3], [0.5, 1]]);
+	const clocks = rng.shuffle(rate === 1 ? [13, 17, 19, 23, 29] : [7, 11, 13, 17]).slice(0, voices).sort((a, b) => b - a);
+	const ring = openVoicing(h.chord, n);
+	const length = rng.pick([53, 59, 61]);
+	const notes = [];
+	clocks.forEach((clock, v) => {
+		const home = low ? [0, h.fifth, n][v] : ring[v % ring.length] + (v >= ring.length ? n : 0);
+		// Where else this voice goes: the nearest tones that the chord rests on.
+		const near = h.chord.map((r) => nearestIn(home + rng.pick([-1, 1, 2]), new Set([((r % n) + n) % n]), n)).filter((r) => r >= 0 && Math.abs(r - home) <= n / 2);
+		const tones = v === 0 && low ? [home] : [home, near.length ? rng.pick(near) : home, home];
+		let k = 0;
+		for (let at = v ? rng.int(1, Math.max(1, Math.floor(clock * 0.6))) : 0; at < length - 2; at += clock) {
+			const len = Math.min(length - at, Math.max(2, Math.round(clock * rng.range(0.55, 0.9))));
+			notes.push([at, tones[k++ % tones.length], len, vel(rng.range(0.55, 0.8) - v * 0.04), 1]);
+		}
+	});
+	return { rate, length, notes };
+}
+
+// A few notes, very far apart: somebody touches something and listens to it.
+export function farPattern(h, rng) {
+	const rate = rng.weighted([[1, 2], [2, 2]]);
+	const length = rng.pick([37, 41, 43, 47, 53, 59]);
+	const m = h.scale.length;
+	const notes = [];
+	let step = rng.int(0, 2);
+	let k = rng.int(m, 2 * m);
+	while (step < length - 4) {
+		const count = rng.weighted([[1, 3], [2, 3], [3, 1.5]]);
+		for (let i = 0; i < count && step < length - 1; i++) {
+			notes.push([step, scaleRow(h, k), Math.min(length - step, rng.int(4, 8)), vel(rng.range(0.42, 0.72)), 1]);
+			k = Math.min(2 * m + 1, Math.max(m - 2, k + rng.pick([-2, -1, 1, 2, 3])));
+			step += rng.pick(rate === 2 ? [1, 2, 3, 3] : [1, 1, 2]);
+		}
+		step += rng.int(rate === 2 ? 11 : 7, rate === 2 ? 21 : 15);
+	}
+	return { rate, length, notes };
+}
+
+// Where a glitch may happen: a held tone here and there, and long rests.
+export function glintPattern(h, rng) {
+	const { n, chord } = h;
+	const length = h.meter * rng.pick([2, 4, 4]);
+	const notes = [];
+	let step = rng.pick([0, 0, 1, 2]);
+	while (step < length) {
+		const len = Math.min(length - step, rng.pick([1, 2, 2, 3, 4, 6]));
+		notes.push([step, rng.pick(chord) + n * rng.pick([1, 1, 2]), len, vel(rng.range(0.5, 0.8)), rng.pick([0.75, 0.9, 1])]);
+		step += len + rng.pick([1, 2, 2, 3, 5]);
+	}
+	return { rate: 1, length: Math.min(MAX_STEPS, length), notes };
+}
+
 export function dronePattern(h, rng) {
 	const length = h.meter * 4;
 	const notes = [[0, 0, length, 0.8, 1]];
@@ -608,9 +666,10 @@ export function texturePattern(h, rng) {
 }
 
 // Rattles are felt before they are noticed: a few beats, then gone.
-export function rattlePattern(h, rng) {
+export function rattlePattern(h, rng, { steady = false } = {}) {
 	const notes = [];
-	const cell = rng.pick([
+	// The ones that are more felt than heard may stay for as long as the sub does.
+	const cell = steady ? rng.pick([[[0, 16]], [[0, 16]], [[0, 12]], [[4, 12]], [[0, 6], [8, 8]]]) : rng.pick([
 		[[6, 2]],
 		[[12, 4]],
 		[[2, 2], [10, 2]],

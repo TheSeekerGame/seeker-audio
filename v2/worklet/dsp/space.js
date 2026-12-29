@@ -29,15 +29,19 @@ const ROOT8 = 1 / Math.sqrt(8);
 // scale: size of the space at the knob's ends; time: decay in seconds at the
 // ends; diffuse: length of the input wash; coef: how dense it is; high and low:
 // decay of highs and lows against the mids; early: level of first reflections;
-// pre: pre-delay in seconds; drift: movement of the lines in milliseconds.
+// pre: pre-delay in seconds; drift: movement of the lines in milliseconds, and rate
+// how much faster than usual; spin: turns per second of the first reflections.
 export const SPACES = {
 	room: { scale: [0.22, 0.6], time: [0.35, 1.6], diffuse: 0.7, coef: 0.62, high: 0.5, low: 0.7, early: 0.9, pre: 0.004, drift: 0.12, gain: 1 },
 	plate: { scale: [0.4, 1], time: [0.9, 4.5], diffuse: 1, coef: 0.7, high: 0.62, low: 0.5, early: 0.25, pre: 0.012, drift: 0.25, gain: 1 },
 	hall: { scale: [0.8, 1.9], time: [1.6, 8], diffuse: 1.6, coef: 0.66, high: 0.4, low: 0.65, early: 0.35, pre: 0.024, drift: 0.4, gain: 1 },
 	void: { scale: [1.4, 3], time: [4, 26], diffuse: 5.2, coef: 0.64, high: 0.3, low: 0.55, early: 0, pre: 0.045, drift: 0.9, gain: 0.9 },
 	mist: { scale: [1, 2.4], time: [3, 14], diffuse: 8, coef: 0.7, high: 0.18, low: 0.4, early: 0, pre: 0.03, drift: 1.3, gain: 1 },
+	// After the halls of Low Pass and Sieve: a long, dark tail that moves like a slow
+	// chorus, and first reflections that turn around the listener.
+	fog: { scale: [1, 2.1], time: [2.8, 13], diffuse: 3.4, coef: 0.68, high: 0.32, low: 0.5, early: 0.24, pre: 0.035, drift: 0.62, gain: 1, rate: 4.5, spin: 0.21 },
 };
-export const SPACE_ORDER = ['room', 'plate', 'hall', 'void', 'mist'];
+export const SPACE_ORDER = ['room', 'plate', 'hall', 'void', 'mist', 'fog'];
 
 function powerOfTwo(n) {
 	let size = 1;
@@ -173,6 +177,8 @@ export class Space {
 		this.early = [];
 		this.tap = new Float32Array(128);
 		this.step = new Float32Array(LINES);
+		this.turn = 0;
+		this.lean = new Float32Array(5);
 		this.configure();
 	}
 
@@ -245,6 +251,11 @@ export class Space {
 		const { shimmer, clear } = this.params;
 		const pm = this.preSize - 1;
 		const early = this.early;
+		const spin = this.space.spin || 0;
+		if (spin) {
+			this.turn = (this.turn + (spin * n) / sr) % 1;
+			for (let k = 0; k < early.length; k++) this.lean[k] = 0.85 * sin1((this.turn + k / early.length) % 1);
+		}
 		// Filters, pre-delay, first reflections.
 		for (let i = 0; i < n; i++) {
 			this.preL[this.preW] = this.inLpL.lp(this.inHpL.hp(inL[i]));
@@ -256,8 +267,15 @@ export class Space {
 			let r = 0;
 			for (let k = 0; k < early.length; k++) {
 				const e = early[k];
-				l += this.preL[(w - e[0]) & pm] * e[2] + this.preR[(w - e[1]) & pm] * e[2] * 0.5;
-				r += this.preR[(w - e[1]) & pm] * e[2] + this.preL[(w - e[0]) & pm] * e[2] * -0.5;
+				const a = this.preL[(w - e[0]) & pm] * e[2];
+				const b = this.preR[(w - e[1]) & pm] * e[2];
+				if (spin) {
+					l += (a + b * 0.5) * (1 - this.lean[k]);
+					r += (b - a * 0.5) * (1 + this.lean[k]);
+				} else {
+					l += a + b * 0.5;
+					r += b + a * -0.5;
+				}
 			}
 			eL[i] = l;
 			eR[i] = r;
@@ -283,8 +301,9 @@ export class Space {
 		const still = this.ctx.quality === 0;
 		const { lines, inner, len, innerLen, gain, lpZ, hpZ, lpA, hpA, hpMix, phase, offset } = this;
 		const step = this.step;
+		const quick = this.space.rate || 1;
 		for (let k = 0; k < LINES; k++) {
-			phase[k] += ((base * (2 * k + 3)) / 4096 / sr) * n;
+			phase[k] += ((base * (2 * k + 3) * quick) / 4096 / sr) * n;
 			if (phase[k] >= 1) phase[k] -= 1;
 			const target = still ? 0 : this.drift * sin1(phase[k]);
 			step[k] = (target - offset[k]) / n;

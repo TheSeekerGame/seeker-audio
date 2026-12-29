@@ -60,15 +60,19 @@ class PercVoice extends Voice {
 		const name = MATERIALS[p.kit] ? p.kit : 'glass';
 		const mat = MATERIALS[name];
 		const palette = ctx.palette || [1];
-		let f = indexFrequency(palette, row + Math.round(p.tune) + (mat.octave - 2) * palette.length, ctx.root, ctx.base || 48);
+		let f = indexFrequency(palette, row + Math.round(p.tune) + (mat.octave - 2) * palette.length, ctx.root, ctx.base || 48) * (ctx.lift || 1);
 		while (f > 3800) f *= 0.5;
+		// Deep: the higher objects come down an octave, and everything is rounder.
+		const { depth } = p;
+		if (depth > 0.55 && f > 900) f *= 0.5;
+		this.rise = 13 + Math.round(depth * sr * 0.0026);
 		const vary = this.noise.next();
 		const trim = TRIMS.perc[name]?.[row] ?? 1;
 		const level = vel * 0.4 * trim;
 		const pan = orbitPan(ROW_PAN[row], 0.75, ctx.step, p.orbit) * p.width;
 		this.bend = mat.bend * (0.6 + p.snap * 0.8);
 		this.bendMul = decayCoef(name === 'water' ? 0.12 : 0.03, sr);
-		const ring = mat.ring * 2 ** ((p.decay - 0.5) * 3) * (1 + vary * 0.08) * clamp((700 / f) ** 0.25, 0.6, 1.4);
+		const ring = mat.ring * 2 ** ((p.decay - 0.5) * 3) * (1 + vary * 0.08) * clamp((700 / f) ** 0.25, 0.6, 1.4) * (1 + depth * 0.5);
 		let count = 0;
 		for (let k = 0; k < MODES; k++) {
 			const ratio = mat.ratios[k];
@@ -79,7 +83,7 @@ class PercVoice extends Voice {
 			this.sw[count] = Math.sin(w);
 			this.c[count] = 1;
 			this.s[count] = 0;
-			this.a[count] = level * mat.amps[k] * (k ? (0.35 + p.tone * 1.1) * (0.7 + vel * 0.4) : 1);
+			this.a[count] = level * mat.amps[k] * (k ? (0.35 + p.tone * 1.1) * (0.7 + vel * 0.4) * (1 - depth * 0.7) : 1);
 			this.m[count] = decayCoef(Math.max(0.012, ring * mat.fades[k]), sr);
 			const [gl, gr] = panGains(clamp(pan + (k % 2 ? 0.25 : -0.25) * p.width * Math.min(1, k), -1, 1));
 			this.pl[count] = gl;
@@ -88,10 +92,10 @@ class PercVoice extends Voice {
 		}
 		this.count = count;
 		const [nl, nf, nt] = mat.noise;
-		this.click = level * nl * (0.5 + p.snap * 1.4) * 1.6;
+		this.click = level * nl * (0.5 + p.snap * 1.4) * 1.6 * (1 - depth * (name === 'dust' ? 0.2 : 0.65));
 		this.clickMul = decayCoef(nt * (name === 'dust' ? 2 ** ((p.decay - 0.5) * 3) : 1) * 3, sr);
 		for (const b of this.band) b.reset();
-		const center = clamp(nf * (0.7 + p.tone * 0.6) * (1 + vary * 0.1) * (name === 'dust' ? 0.6 + row * 0.16 : 1), 300, sr * 0.42);
+		const center = clamp(nf * (0.7 + p.tone * 0.6) * (1 + vary * 0.1) * (name === 'dust' ? 0.6 + row * 0.16 : 1) * (1 - depth * 0.5), 300, sr * 0.42);
 		this.band[0].set(center * 0.96, 0.9, sr);
 		this.band[1].set(center * 1.04, 0.9, sr);
 		[this.nl, this.nr] = panGains(pan);
@@ -103,6 +107,7 @@ class PercVoice extends Voice {
 		const bending = Math.abs(this.bend) > 0.001;
 		const from = this.attack;
 		const n = end - start;
+		const { rise } = this;
 		let top = 0;
 		for (let k = 0; k < this.count; k++) {
 			let c = this.c[k];
@@ -126,7 +131,7 @@ class PercVoice extends Voice {
 				c = c2;
 				a *= m;
 				const age = from + i;
-				const y = s * (age < 12 ? (a * (age + 1)) / 13 : a);
+				const y = s * (age < rise - 1 ? (a * (age + 1)) / rise : a);
 				L[start + i] += y * pl;
 				R[start + i] += y * pr;
 			}

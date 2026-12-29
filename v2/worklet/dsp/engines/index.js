@@ -11,6 +11,11 @@ import { DrumsEngine } from './drums.js';
 import { PercEngine } from './perc.js';
 import { CloudEngine } from './cloud.js';
 import { RattleEngine } from './rattle.js';
+import { MatterEngine } from './matter.js';
+import { LineEngine } from './line.js';
+import { FeltEngine } from './felt.js';
+import { MotesEngine } from './motes.js';
+import { BloomEngine } from './bloom.js';
 
 export const ENGINES = {
 	bells: BellsEngine,
@@ -26,6 +31,11 @@ export const ENGINES = {
 	perc: PercEngine,
 	cloud: CloudEngine,
 	rattle: RattleEngine,
+	matter: MatterEngine,
+	line: LineEngine,
+	felt: FeltEngine,
+	motes: MotesEngine,
+	bloom: BloomEngine,
 };
 
 export function createEngine(id, sr, ctx) {

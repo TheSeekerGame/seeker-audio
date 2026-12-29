@@ -12,7 +12,7 @@
 import { createEngine } from './engines/index.js';
 import { LowEnd } from './lowend.js';
 import { clamp, chanceAt } from './core.js';
-import { indexFrequency, foldFrequency, tempoBpm, normalizePalette, DEFAULT_ROOT, DEFAULT_TEMPO, FUNDAMENTAL_HZ } from '../../js/tuning.js';
+import { indexFrequency, foldFrequency, tempoBpm, normalizePalette, nearestStep, DEFAULT_ROOT, DEFAULT_TEMPO, FUNDAMENTAL_HZ } from '../../js/tuning.js';
 import { INSTRUMENTS } from '../../js/instruments.js';
 
 export const MAX_LAYERS = 8;
@@ -100,6 +100,10 @@ export class Song {
 		// Beats in a bar.
 		this.meter = 4;
 		this.form = { bars: 8, count: 1, fills: false };
+		// What each section's pitches are multiplied by, in turn, and whether the kick
+		// and sub stay where they are meanwhile.
+		this.steps = [1];
+		this.ground = true;
 		this.notes = [];
 		this.levels = new Float32Array(MAX_LAYERS);
 		this.fadeStep = 1 / (FADE_SECONDS * sr);
@@ -141,6 +145,8 @@ export class Song {
 				break;
 			case 'form':
 				this.form = { bars: msg.bars || 8, count: Math.max(1, msg.count || 1), fills: !!msg.fills };
+				this.steps = (msg.tones?.length ? msg.tones : [1]).map((h) => nearestStep(h).reduce((a, b) => a / b));
+				this.ground = msg.ground !== false;
 				this.forget();
 				break;
 			case 'layer':
@@ -274,6 +280,27 @@ export class Song {
 		return Math.floor(bar / this.form.bars) % this.form.count;
 	}
 
+	// What a bar's pitches are multiplied by.
+	stepAt(bar) {
+		const { steps } = this;
+		return steps.length > 1 ? steps[Math.floor(bar / this.form.bars) % steps.length] : steps[0];
+	}
+
+	moves(layer) {
+		return this.steps.length > 1 && !layer.drums && layer.engineId !== 'rattle' && !(layer.bass && this.ground);
+	}
+
+	// The beat at which the ground next changes under a moment.
+	nextTurn(beat) {
+		const { steps } = this;
+		const span = this.form.bars * this.meter;
+		const block = Math.floor(beat / span + 1e-9);
+		for (let k = 1; k <= steps.length; k++) {
+			if (steps[(block + k) % steps.length] !== steps[block % steps.length]) return (block + k) * span;
+		}
+		return Infinity;
+	}
+
 	// Whether a layer's note at a beat is played. The layer must be part of the
 	// section. With fills on, the last bar before a new section drops the kick for a
 	// beat or two, and some sections open with one hit and then hold the low end
@@ -329,7 +356,8 @@ export class Song {
 		const ctx = this.ctx;
 		const n = ctx.palette.length;
 		const shift = layer.follow ? this.harmony[((bar % this.harmony.length) + this.harmony.length) % this.harmony.length] : 0;
-		return foldFrequency(indexFrequency(ctx.palette, row + shift + layer.octave * n, ctx.root, ctx.base));
+		const step = this.moves(layer) ? this.stepAt(bar) : 1;
+		return foldFrequency(indexFrequency(ctx.palette, row + shift + layer.octave * n, ctx.root, ctx.base) * step);
 	}
 
 	// Collects the pattern notes that start within this block.
@@ -340,6 +368,8 @@ export class Song {
 		const stepSamples = samplesPerBeat / rate;
 		const first = Math.max(0, Math.floor(startBeat * rate) - 1);
 		const last = Math.ceil(endBeat * rate);
+		const turn = this.moves(layer) ? this.nextTurn(Math.max(0, startBeat - 1e-6)) : Infinity;
+		if (turn >= startBeat && turn < endBeat) this.carryOver(layer, index, turn, clamp(Math.floor((turn - startBeat) * samplesPerBeat), 0, n - 1), stepSamples);
 		for (let k = first; k <= last; k++) {
 			const notes = layer.steps[k % layer.length];
 			if (!notes.length) continue;
@@ -358,6 +388,34 @@ export class Song {
 				layer.evGate[e] = Math.max(1, Math.round((note.len - 1 + layer.gate) * stepSamples));
 				layer.evRow[e] = note.row;
 				layer.evStep[e] = k;
+				// A note never holds on where the ground has moved: it is taken over there.
+				if (turn < Infinity) {
+					const until = (t < turn ? turn : this.nextTurn(t)) - t;
+					if (until > 0) layer.evGate[e] = Math.min(layer.evGate[e], Math.max(1, Math.round(until * samplesPerBeat)));
+				}
+			}
+		}
+	}
+
+	// Notes that would sound through a change of ground start again on the new one,
+	// for the rest of their length.
+	carryOver(layer, index, turn, offset, stepSamples) {
+		const { rate } = layer;
+		const bar = Math.floor(turn / this.meter + 1e-9);
+		const at = turn * rate;
+		for (let k = Math.max(0, Math.ceil(at) - layer.length); k < at - 1e-6; k++) {
+			for (const note of layer.steps[k % layer.length]) {
+				const left = k + note.len - 1 + layer.gate - at;
+				if (left < 0.5 || layer.evCount >= MAX_EVENTS) continue;
+				if (note.chance < 1 && chanceAt(k, note.row, index) >= note.chance) continue;
+				if (!this.plays(layer, note.row, this.stepBeat(layer, k)) || !this.plays(layer, note.row, turn + 1e-6)) continue;
+				const e = layer.evCount++;
+				layer.evOffset[e] = offset;
+				layer.evFreq[e] = this.frequencyFor(layer, note.row, bar);
+				layer.evVel[e] = clamp(note.vel, 0.02, 1);
+				layer.evGate[e] = Math.max(1, Math.round(left * stepSamples));
+				layer.evRow[e] = note.row;
+				layer.evStep[e] = k;
 			}
 		}
 	}
@@ -368,7 +426,8 @@ export class Song {
 
 	liveFrequency(layer, row) {
 		const { palette, root, base } = this.ctx;
-		return foldFrequency(indexFrequency(palette, row + layer.octave * palette.length, root, base));
+		const step = this.moves(layer) ? this.stepAt(Math.floor(this.ctx.beat / this.meter)) : 1;
+		return foldFrequency(indexFrequency(palette, row + layer.octave * palette.length, root, base) * step);
 	}
 
 	// --- Audio -------------------------------------------------------------------
@@ -383,6 +442,8 @@ export class Song {
 		let kick = Infinity;
 		let snare = Infinity;
 		this.kickStrength = 0;
+		// Tuned percussion follows the ground too.
+		ctx.lift = this.stepAt(Math.floor(startBeat / this.meter + 1e-9));
 
 		for (let i = 0; i < MAX_LAYERS; i++) {
 			const layer = this.layers[i];

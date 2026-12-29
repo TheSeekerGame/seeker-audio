@@ -38,7 +38,7 @@ export function openStemsDialog(app) {
 	const comp = JSON.parse(JSON.stringify(app.comp));
 	if (!comp.layers.length) return;
 	const cycle = cycleBars(comp);
-	const whole = comp.form.count > 1;
+	const whole = comp.form.count > 1 || comp.form.tones.length > 1;
 	const lengths = whole || cycle < MAX_CYCLE_BARS ? [[cycle, `${whole ? 'whole song' : 'full cycle'} · ${cycle} bar${cycle === 1 ? '' : 's'}`]] : [];
 	for (const bars of [8, 16, 32]) if (bars !== cycle) lengths.push([bars, `${bars} bars`]);
 	const state = {

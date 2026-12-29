@@ -6,7 +6,7 @@
 import { createEngine } from '../../worklet/dsp/engines/index.js';
 import { Noise, SVF } from '../../worklet/dsp/core.js';
 import { renderTable, SPECTRA_ORDER, TABLE_NOTES, tableZone, tableId } from './tables.js';
-import { foldFrequency, indexFrequency } from '../tuning.js';
+import { foldFrequency, indexFrequency, nearestStep } from '../tuning.js';
 
 export const SOURCE_ROOT_HZ = 192;
 export const SOURCE_IDS = ['voices', 'glass', 'strings', 'air', 'metal', 'felt', 'rain', 'organum'];
@@ -132,8 +132,10 @@ export function neededSources(comp, all = false) {
 		if (layer.engine !== 'spectra') continue;
 		if (all) for (let zone = 0; zone < TABLE_NOTES.length; zone++) ids.add(tableId(layer.params.source, zone));
 		const shifts = layer.follow ? comp.harmony : [0];
+		const steps = new Set((comp.form?.tones || [1]).map((h) => nearestStep(h).reduce((a, b) => a / b)));
 		for (const [, row] of layer.pattern.notes)
-			for (const shift of shifts) ids.add(tableId(layer.params.source, tableZone(foldFrequency(indexFrequency(comp.palette, row + shift + layer.octave * n, comp.root, comp.base)))));
+			for (const shift of shifts)
+				for (const step of steps) ids.add(tableId(layer.params.source, tableZone(foldFrequency(indexFrequency(comp.palette, row + shift + layer.octave * n, comp.root, comp.base) * step))));
 	}
 	return [...ids];
 }

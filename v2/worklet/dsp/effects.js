@@ -2,7 +2,8 @@
 // instruments, so none adds a delay the mix does not know about and every one
 // follows the song's beat, palette, and base exactly. They read those from `ctx`.
 
-import { Noise, SVF, OnePole, DelayLine, Saturator, clamp, lerp, panGains, sin1, softClip } from './core.js';
+import { Noise, SVF, OnePole, DelayLine, Saturator, chanceAt, clamp, lerp, panGains, sin1, softClip } from './core.js';
+import { Flutter } from './waves.js';
 import { indexValue, oddPart, rootHz } from '../../js/tuning.js';
 import { effectDefaults, RATE_BEATS } from '../../js/instruments.js';
 
@@ -1059,6 +1060,195 @@ export class ScatterFx {
 	}
 }
 
+// --- Tape ----------------------------------------------------------------------
+
+// An old machine: its speed leans slowly and shivers a little, loud moments are
+// rounded, the highs are soft, and here and there the tape has worn thin.
+export class TapeFx {
+	constructor(sr, ctx) {
+		this.sr = sr;
+		this.ctx = ctx;
+		this.params = effectDefaults('tape');
+		this.dl = new DelayLine(Math.ceil(sr * 0.05));
+		this.dr = new DelayLine(Math.ceil(sr * 0.05));
+		this.lean = new Flutter(sr, 0x7a9e, 0.7);
+		this.shiver = new Flutter(sr, 0x19d3, 7);
+		this.worn = new Flutter(sr, 0x5b21, 2.2);
+		this.sat = [new Saturator(), new Saturator()];
+		this.lp = [new SVF(), new SVF()];
+		this.lp1 = [new OnePole(), new OnePole()];
+		this.count = 0;
+		this.delay = 0.016 * sr;
+		this.to = this.delay;
+		this.gain = this.gainTo = 1;
+		this.cut = -1;
+	}
+
+	setParams(params) {
+		Object.assign(this.params, params);
+	}
+
+	process(inL, inR, outL, outR, n) {
+		const p = this.params;
+		const { sr, dl, dr } = this;
+		const [sa, sb] = this.sat;
+		const [fa, fb] = this.lp;
+		const [ga, gb] = this.lp1;
+		const drive = 0.6 + p.warmth * 2.2;
+		const norm = (1 + p.warmth * 0.35) / drive;
+		const { mix } = p;
+		let { delay, gain } = this;
+		for (let i = 0; i < n; i++) {
+			if (this.count-- <= 0) {
+				this.count = 31;
+				const lean = this.lean.step();
+				const shiver = this.shiver.step();
+				const worn = this.worn.step();
+				this.to = (0.016 + p.age * (0.0042 * lean + 0.00022 * shiver)) * sr;
+				// Where it is worn, level and highs go together, and come back.
+				const loss = p.losses * Math.max(0, worn - 0.35) * 1.3;
+				this.gainTo = 1 - Math.min(0.8, loss);
+				const cut = lerp(2400, 13000, p.tone) * (1 - Math.min(0.75, loss * 1.1));
+				fa.set(cut, 0.58, sr);
+				fb.set(cut, 0.58, sr);
+				ga.setFreq(cut * 1.6, sr);
+				gb.setFreq(cut * 1.6, sr);
+			}
+			delay += (this.to - delay) * 0.0016;
+			gain += (this.gainTo - gain) * 0.002;
+			dl.write(inL[i]);
+			dr.write(inR[i]);
+			const l = ga.lp(fa.lp(sa.process(dl.readCubic(delay) * drive))) * norm * gain;
+			const r = gb.lp(fb.lp(sb.process(dr.readCubic(delay * 1.004) * drive))) * norm * gain;
+			outL[i] = inL[i] * (1 - mix) + l * mix;
+			outR[i] = inR[i] * (1 - mix) + r * mix;
+		}
+		this.delay = delay;
+		this.gain = gain;
+	}
+}
+
+// --- Slip ----------------------------------------------------------------------
+
+// Holds the last seconds, and on some steps lets a moment slip: it repeats and
+// fades, turns back on itself, sinks in speed, or answers from an octave or a fifth
+// above. The rest of the sound steps aside for it and closes over it again; every
+// edge is a crossfade, so it is heard as something the music did, not something
+// done to it. Which steps slip depends only on where they are in the song.
+const SLIP_KINDS = ['repeat', 'repeat', 'back', 'above', 'sink'];
+
+export class SlipFx {
+	constructor(sr, ctx) {
+		this.sr = sr;
+		this.ctx = ctx;
+		this.params = effectDefaults('slip');
+		this.size = 262144;
+		this.l = new Float32Array(this.size);
+		this.r = new Float32Array(this.size);
+		this.w = 0;
+		this.on = false;
+		this.last = -1;
+		this.rest = 0;
+		this.wet = 0;
+		this.lp = [new OnePole(), new OnePole()];
+		for (const f of this.lp) f.setFreq(6500, sr);
+	}
+
+	setParams(params) {
+		Object.assign(this.params, params);
+	}
+
+	begin(k, step) {
+		const p = this.params;
+		const roll = (j) => chanceAt(k, j, 0x51);
+		this.kind = p.kind === 'mixed' ? SLIP_KINDS[Math.floor(roll(1) * SLIP_KINDS.length)] : p.kind;
+		const long = Math.round(1 + p.length * 5 * roll(2) + p.length);
+		this.on = true;
+		this.age = 0;
+		this.edge = lerp(0.006, 0.045, p.smooth) * this.sr;
+		if (this.kind === 'repeat') {
+			// A slice, over and over, each time further away.
+			this.slice = Math.max(this.edge * 2.2, (step * [1, 0.75, 0.5, 0.5, 1 / 3][Math.floor(roll(3) * 5)]) * (roll(4) < 0.3 ? 2 : 1));
+			this.total = Math.max(this.slice * 2, step * (long + 1));
+			this.ratio = 1;
+		} else {
+			this.slice = this.total = step * (long + 1);
+			this.ratio = this.kind === 'above' ? (roll(5) < 0.55 ? 2 : 1.5) : this.kind === 'back' ? -1 : 1;
+		}
+		this.edge = Math.min(this.edge, this.slice * 0.4);
+		// Where in the past it begins: enough back that it never runs into the present.
+		this.from = this.w - 2 - (this.ratio > 1 ? this.total * (this.ratio - 1) + this.edge * 2 : this.kind === 'back' ? 0 : this.slice);
+		this.rest = 2 + Math.floor(roll(6) * 5);
+	}
+
+	// The held sound at a moment of the slip.
+	hear(buf, at) {
+		const k = Math.floor(at);
+		const f = at - k;
+		const m = this.size - 1;
+		const a = buf[k & m];
+		return a + (buf[(k + 1) & m] - a) * f;
+	}
+
+	process(inL, inR, outL, outR, n) {
+		const p = this.params;
+		const { l, r, ctx, sr } = this;
+		const mask = this.size - 1;
+		const step = ((60 / (ctx.bpm || 90)) * sr) / 4;
+		const k = Math.ceil(blockStart(ctx) * 4 - 1e-6);
+		// The step that starts in this block, if one does.
+		const until = (k / 4 - blockStart(ctx)) * step * 4;
+		const starts = ctx.playing && k !== this.last && until < n + 0.5 ? Math.min(n - 1, Math.max(0, Math.round(until))) : -1;
+		const [fa, fb] = this.lp;
+		for (let i = 0; i < n; i++) {
+			l[this.w & mask] = inL[i];
+			r[this.w & mask] = inR[i];
+			this.w++;
+			if (i === starts) {
+				this.last = k;
+				if (this.rest > 0) this.rest--;
+				else if (!this.on && k > 7 && chanceAt(k, 0, 0x51) < p.often * 0.3) this.begin(k, step);
+			}
+			if (!this.on) {
+				outL[i] = inL[i];
+				outR[i] = inR[i];
+				continue;
+			}
+			const { age, edge, total, slice } = this;
+			let x = 0;
+			let y = 0;
+			if (this.kind === 'repeat') {
+				const turn = Math.floor(age / slice);
+				const u = age - turn * slice;
+				const g = 0.86 ** turn;
+				// The end of one time round melts into the start of the next.
+				const a = u < edge ? u / edge : 1;
+				const at = this.from + u;
+				x = this.hear(l, at) * Math.sin(a * Math.PI * 0.5) * g;
+				y = this.hear(r, at) * Math.sin(a * Math.PI * 0.5) * g;
+				if (a < 1 && turn > 0) {
+					const b = Math.cos(a * Math.PI * 0.5) * g * 1.16;
+					x += this.hear(l, at + slice) * b;
+					y += this.hear(r, at + slice) * b;
+				}
+			} else {
+				// Sinking: the speed falls to half; the others keep theirs.
+				const v = age / total;
+				const at = this.kind === 'sink' ? this.from + slice * (v - 0.25 * v * v) : this.from + age * this.ratio;
+				x = this.hear(l, at);
+				y = this.hear(r, at);
+			}
+			x = fa.lp(x);
+			y = fb.lp(y);
+			const into = age < edge ? age / edge : total - age < edge ? (total - age) / edge : 1;
+			const g = into * into * (3 - 2 * into) * p.mix;
+			outL[i] = inL[i] * (1 - g) + x * g;
+			outR[i] = inR[i] * (1 - g) + y * g;
+			if (++this.age >= total) this.on = false;
+		}
+	}
+}
+
 export const WORKLET_EFFECTS = {
 	resonator: ResonatorFx,
 	shifter: ShifterFx,
@@ -1074,4 +1264,6 @@ export const WORKLET_EFFECTS = {
 	ring: RingFx,
 	smear: SmearFx,
 	scatter: ScatterFx,
+	tape: TapeFx,
+	slip: SlipFx,
 };

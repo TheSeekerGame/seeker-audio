@@ -1,0 +1,626 @@
+// Generator 3's patterns, unchanged (see generate.js here).
+//
+// Patterns: rhythms, lines, and beds, each a loop of steps.
+//
+// Loops do not have to be a bar long. Three things make cycles run against each
+// other here:
+//
+//   polymeter    a loop of 5, 7, 10, 12, 14 … steps over a straight sixteen
+//   polyrhythm   steps of three, five, or seven to the beat
+//   isorhythm    a rhythm and a series of pitches of different lengths, turning
+//                like two wheels until they meet again (Machaut wrote this way)
+//
+// All of them are whole-number ratios, so everything meets on a beat eventually.
+
+import { MAX_STEPS } from '../state.js';
+import { scaleRow, nearestIn, openVoicing } from './harmony.js';
+
+const vel = (x) => Math.round(Math.min(1, Math.max(0.05, x)) * 100) / 100;
+
+// `hits` spread as evenly as possible over `steps`.
+export function euclid(hits, steps, rotate = 0) {
+	const out = new Array(steps).fill(false);
+	if (hits <= 0) return out;
+	for (let i = 0; i < steps; i++) {
+		out[(i + rotate) % steps] = Math.floor((i * hits) / steps) !== Math.floor(((i - 1) * hits) / steps) || i === 0;
+	}
+	return out;
+}
+
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+
+// Runs a rhythm and a series of rows of different lengths side by side until
+// both return to their start, or as long as a pattern can be.
+export function isorhythm(mask, colour, accent) {
+	const hits = mask.filter(Boolean).length;
+	const notes = [];
+	if (!hits) return { length: mask.length, notes };
+	const turns = Math.min(Math.floor(MAX_STEPS / mask.length), colour.length / gcd(colour.length, hits));
+	let k = 0;
+	for (let t = 0; t < turns; t++) {
+		mask.forEach((on, s) => {
+			if (!on) return;
+			const row = colour[k % colour.length];
+			k++;
+			if (row !== null) notes.push([t * mask.length + s, row, 1, accent(t * mask.length + s, k - 1), 1]);
+		});
+	}
+	return { length: turns * mask.length, notes };
+}
+
+// Loop lengths that turn against the bar, by steps per beat.
+const ODD = { 2: [3, 5, 6, 7, 10, 12, 14], 3: [5, 7, 8, 9, 10, 15], 4: [5, 6, 7, 9, 10, 11, 12, 13, 14, 20], 5: [15, 20], 7: [14, 28], 6: [10, 14, 18], 8: [12, 14, 20, 24] };
+
+function oddLength(rng, rate, lo = 5, hi = 24) {
+	const options = (ODD[rate] || ODD[4]).filter((x) => x >= lo && x <= hi);
+	return options.length ? rng.pick(options) : rate * 4;
+}
+
+// --- Drums -----------------------------------------------------------------------
+
+// Rows: 0 kick, 1 snare, 2 clap, 3 closed hat, 4 open hat, 5 low percussion,
+// 6 high percussion, 7 shaker or cymbal.
+function kit() {
+	const notes = [];
+	const add = (step, row, v = 0.8, chance = 1) => {
+		const old = notes.find((x) => x[0] === step && x[1] === row);
+		if (old) old[3] = Math.max(old[3], vel(v));
+		else notes.push([step, row, 1, vel(v), chance]);
+	};
+	const spread = (hits, length, row, v, { rotate = 0, chance = 1, skip = null } = {}) => {
+		euclid(hits, length, rotate).forEach((on, s) => {
+			if (on && !(skip && skip(s))) add(s, row, typeof v === 'function' ? v(s) : v, chance);
+		});
+	};
+	return { notes, add, spread };
+}
+
+// A flowing line of hats: louder off the beat, softer between, a few left out.
+function hatLine(k, rng, length, { every = 2, level = 0.5, open = 0.4, ghosts = 0.4 } = {}) {
+	for (let s = 0; s < length; s += every) k.add(s, 3, s % 4 === 2 ? level : level * rng.range(0.55, 0.8));
+	if (every > 1) for (let s = 1; s < length; s += 2) if (rng.chance(ghosts)) k.add(s, 3, level * rng.range(0.35, 0.55), 0.8);
+	if (rng.chance(open)) k.add(length - 2, 4, level * 0.9, 0.9);
+}
+
+// Kick gaps in sixteenths for a bar of so many steps: long strides
+// that shorten toward the turn. Every gap is even, so with four of the sub's cycles
+// to a step each kick meets the wave in the same place.
+const STRIDES = {
+	36: [[6, 6, 8, 6, 4, 4, 2], [6, 6, 8, 6, 4, 4, 2], [6, 8, 6, 6, 4, 4, 2], [8, 6, 6, 6, 4, 4, 2], [10, 6, 8, 6, 4, 2], [8, 8, 6, 6, 4, 4]],
+	32: [[6, 6, 8, 6, 6], [8, 6, 6, 6, 4, 2], [6, 6, 6, 6, 4, 4], [10, 6, 6, 6, 4], [6, 10, 6, 4, 6]],
+	28: [[6, 6, 6, 4, 4, 2], [8, 6, 6, 4, 4], [6, 8, 6, 4, 4], [10, 8, 6, 4]],
+	24: [[6, 6, 8, 4], [8, 6, 6, 4], [6, 6, 6, 4, 2]],
+	20: [[6, 6, 4, 4], [8, 6, 4, 2], [6, 4, 6, 4]],
+};
+
+export const GROOVES = {
+	// The Seeker's own: no snare at all, dry hats in two loops, breaths of noise in
+	// the holes, and swells that lean into the next kick.
+	seeker(rng, meter) {
+		const k = kit();
+		const length = meter * 4 >= 20 ? meter * 4 : meter * 8;
+		const gaps = rng.pick(STRIDES[length] || STRIDES[32]);
+		const kicks = [];
+		gaps.reduce((s, g) => (kicks.push(s), s + g), 0);
+		const on = new Set(kicks);
+		for (const s of kicks) k.add(s, 0, 0.95);
+		const breaths = new Set();
+		kicks.forEach((s, i) => {
+			const gap = gaps[i];
+			if (gap < 4 && rng.chance(0.6)) return;
+			breaths.add(s + 2);
+			if (gap >= 6 && rng.chance(0.4)) breaths.add(s + 5);
+			if (gap >= 8 && rng.chance(0.7)) breaths.add(s + rng.pick([5, 7]));
+		});
+		for (const s of breaths) if (!on.has(s) && s < length) k.add(s, 6, rng.range(0.66, 0.84));
+		const full = rng.chance(0.75);
+		for (let s = 0; s < length; s++) {
+			if (on.has(s)) continue;
+			if (s % 2 === 0) k.add(s, 3, rng.range(0.6, 0.72));
+			else if (full && !breaths.has(s) && rng.chance(0.88)) k.add(s, 4, rng.range(0.55, 0.7), rng.chance(0.2) ? 0.7 : 1);
+		}
+		if (rng.chance(0.65)) kicks.forEach((s, i) => gaps[(i + gaps.length - 1) % gaps.length] >= 4 && rng.chance(0.75) && k.add((s + length - 1) % length, 7, rng.range(0.6, 0.85)));
+		if (rng.chance(0.22)) k.add(kicks[Math.floor(kicks.length / 2)] + 2, rng.pick([1, 2]), 0.6);
+		return { rate: 4, length, notes: k.notes };
+	},
+	// Deep and unhurried: few kicks, a soft answer, air in between.
+	deep(rng) {
+		const k = kit();
+		const cell = rng.weighted([
+			[[0, 10], 4],
+			[[0, 7, 10], 3],
+			[[0, 6, 10], 3],
+			[[0, 3, 10], 2],
+			[[0, 11], 2],
+			[[0, 6, 12], 1],
+		]);
+		for (let bar = 0; bar < 2; bar++) {
+			for (const s of cell) k.add(bar * 16 + s, 0, s ? 0.86 : 0.96);
+			k.add(bar * 16 + 8, rng.chance(0.5) ? 1 : 2, 0.78);
+		}
+		if (rng.chance(0.6)) k.add(rng.pick([29, 30, 27]), 0, 0.7, 0.75);
+		if (rng.chance(0.4)) k.add(rng.pick([23, 31]), 1, 0.3, 0.7);
+		hatLine(k, rng, 32, { every: rng.pick([2, 2, 4]), level: 0.42, ghosts: 0.25 });
+		if (rng.chance(0.6)) k.spread(rng.int(3, 5), 32, 6, 0.42, { rotate: rng.int(1, 6), chance: 0.8 });
+		if (rng.chance(0.5)) k.spread(rng.int(7, 11), 32, 7, 0.32, { rotate: 1, chance: 0.85 });
+		return { rate: 4, length: 32, notes: k.notes };
+	},
+	four(rng) {
+		const k = kit();
+		for (const s of [0, 4, 8, 12]) k.add(s, 0, 0.94);
+		if (rng.chance(0.7)) {
+			const row = rng.chance(0.65) ? 2 : 1;
+			k.add(4, row, 0.72);
+			k.add(12, row, 0.76);
+		}
+		for (const s of [2, 6, 10, 14]) k.add(s, rng.chance(0.75) ? 4 : 3, 0.5);
+		if (rng.chance(0.65)) for (let s = 0; s < 16; s++) if (s % 4 !== 2) k.add(s, 3, s % 2 ? 0.22 : 0.34, s % 2 ? 0.85 : 1);
+		if (rng.chance(0.4)) k.spread(rng.pick([3, 5]), 16, rng.pick([5, 6]), 0.46, { rotate: rng.int(1, 5), chance: 0.85 });
+		return { rate: 4, length: 16, notes: k.notes };
+	},
+	house(rng) {
+		const k = kit();
+		for (const s of [0, 4, 8, 12]) k.add(s, 0, 0.92);
+		k.add(4, 2, 0.74);
+		k.add(12, 2, 0.76);
+		for (const s of [2, 6, 10, 14]) k.add(s, 4, 0.5);
+		k.spread(rng.int(5, 9), 16, 7, 0.32, { rotate: rng.int(0, 3), chance: 0.9 });
+		if (rng.chance(0.5)) k.spread(3, 16, 6, 0.42, { rotate: rng.int(1, 4), chance: 0.8 });
+		return { rate: 4, length: 16, notes: k.notes };
+	},
+	// Half time: the snare falls once a bar, everything else has room.
+	half(rng) {
+		const k = kit();
+		const cells = [[0, 10], [0, 3, 10], [0, 6], [0, 11, 14], [0, 7, 14], [0, 3, 6, 11]];
+		const a = rng.pick(cells);
+		const b = rng.pick(cells);
+		for (const s of a) k.add(s, 0, s ? 0.86 : 0.97);
+		for (const s of b) k.add(16 + s, 0, s ? 0.86 : 0.97);
+		k.add(8, 1, 0.95);
+		k.add(24, 1, 0.95);
+		if (rng.chance(0.5)) k.add(rng.pick([13, 29, 30]), 1, 0.35, 0.75);
+		hatLine(k, rng, 32, { every: 2, level: 0.45, ghosts: 0.45 });
+		k.spread(rng.pick([3, 5, 7]), 32, 6, (s) => (s % 8 ? 0.4 : 0.55), { rotate: rng.int(1, 7), chance: 0.85 });
+		if (rng.chance(0.5)) k.spread(rng.pick([2, 3]), 32, 5, 0.5, { rotate: rng.int(3, 9), chance: 0.85 });
+		return { rate: 4, length: 32, notes: k.notes };
+	},
+	// The two-step of drum & bass.
+	step(rng) {
+		const k = kit();
+		k.add(0, 0, 0.96);
+		k.add(10, 0, 0.88);
+		k.add(16, 0, 0.96);
+		k.add(rng.pick([26, 27, 25]), 0, 0.88);
+		if (rng.chance(0.35)) k.add(18, 0, 0.72);
+		for (const s of [4, 12, 20, 28]) k.add(s, 1, 0.93);
+		for (const s of [7, 9, 15, 23, 25, 31]) if (rng.chance(0.4)) k.add(s, 1, 0.28, 0.7);
+		for (let s = 0; s < 32; s += 2) k.add(s, 3, s % 4 === 2 ? 0.5 : 0.38);
+		for (let s = 1; s < 32; s += 2) if (rng.chance(0.4)) k.add(s, 3, 0.22, 0.6);
+		if (rng.chance(0.4)) k.add(rng.pick([14, 30]), 4, 0.45);
+		if (rng.chance(0.4)) k.spread(rng.pick([3, 5]), 32, 6, 0.36, { rotate: rng.int(1, 7), chance: 0.8 });
+		return { rate: 4, length: 32, notes: k.notes };
+	},
+	lofi(rng) {
+		const k = kit();
+		for (const s of rng.pick([[0, 10], [0, 7, 10], [0, 9], [0, 3, 10]])) k.add(s, 0, 0.9);
+		const back = rng.chance(0.7) ? 1 : 2;
+		k.add(4, back, 0.76);
+		k.add(12, back, 0.8);
+		hatLine(k, rng, 16, { every: 2, level: 0.45, ghosts: 0.15 });
+		if (rng.chance(0.3)) for (const s of [3, 11]) k.add(s, 7, 0.32, 0.8);
+		return { rate: 4, length: 16, notes: k.notes };
+	},
+	// Slow and large: a drum in a hall, now and then.
+	vast(rng) {
+		const k = kit();
+		for (const s of rng.pick([[0], [0, 20], [0, 22], [0, 14, 20], [0, 26]])) k.add(s, 0, s ? 0.8 : 0.96);
+		if (rng.chance(0.55)) k.add(16, rng.pick([1, 2, 5]), 0.72);
+		k.spread(rng.pick([3, 5]), 32, 5, () => rng.range(0.4, 0.7), { rotate: rng.int(2, 9), chance: 0.85 });
+		if (rng.chance(0.5)) k.spread(rng.pick([7, 9]), 32, 7, 0.3, { rotate: 1, chance: 0.75 });
+		return { rate: 4, length: 32, notes: k.notes };
+	},
+	// Interlocking small sounds over one or two kicks a bar.
+	minimal(rng) {
+		const k = kit();
+		k.add(0, 0, 0.9);
+		if (rng.chance(0.6)) k.add(rng.pick([8, 10, 6]), 0, 0.8);
+		k.spread(rng.pick([5, 7]), 16, 6, () => rng.range(0.4, 0.62), { rotate: rng.int(1, 3) });
+		k.spread(rng.pick([7, 9, 11]), 16, 3, (s) => (s % 4 === 2 ? 0.45 : 0.28));
+		if (rng.chance(0.6)) k.spread(3, 16, 5, 0.46, { rotate: rng.int(1, 4) });
+		if (rng.chance(0.5)) k.add(12, 2, 0.55);
+		return { rate: 4, length: 16, notes: k.notes };
+	},
+	// A kick that turns against the bar: three against four, five against four.
+	orbit(rng) {
+		const k = kit();
+		const [length, every] = rng.pick([[24, 6], [24, 12], [20, 10], [20, 5], [28, 7], [12, 6], [28, 14]]);
+		for (let s = 0; s < length; s += every) k.add(s, 0, s ? 0.84 : 0.95);
+		if (rng.chance(0.6)) k.add(Math.round(length / 2 / 2) * 2 + (length % 8 ? 2 : 0), rng.pick([1, 2]), 0.6);
+		k.spread(rng.pick([5, 7]), length, 6, () => rng.range(0.36, 0.56), { rotate: rng.int(1, 4) });
+		k.spread(Math.round(length * rng.range(0.4, 0.6)), length, 3, (s) => (s % 4 === 2 ? 0.42 : 0.26), { rotate: 1 });
+		if (rng.chance(0.4)) k.spread(3, length, 5, 0.45, { rotate: rng.int(2, 5), chance: 0.85 });
+		return { rate: 4, length, notes: k.notes };
+	},
+	// Breakcore on a 32nd-note grid: the amen's cell, then edits, some of which
+	// play only sometimes, so every pass sounds a little different.
+	chop(rng) {
+		const k = kit();
+		const cell = (p) => p * 2;
+		for (const p of [0, 2, 10, 11, 16, 18, 26]) k.add(cell(p), 0, p % 16 === 0 ? 0.95 : 0.85);
+		for (const p of [4, 7, 9, 12, 15, 20, 23, 25, 28, 31]) k.add(cell(p), 1, p % 4 === 0 ? 0.92 : 0.5);
+		for (let p = 0; p < 32; p += 2) k.add(cell(p), 3, 0.36);
+		for (let j = rng.int(2, 4); j > 0; j--) {
+			const from = cell(rng.int(0, 31));
+			const to = cell(rng.int(0, 31));
+			for (const x of k.notes.filter((y) => y[0] === from && y[1] <= 1)) k.add(to, x[1], x[3] * 0.9, 0.85);
+		}
+		for (let j = rng.int(2, 5); j > 0; j--) {
+			const p = cell(rng.int(0, 31));
+			for (const x of k.notes.filter((y) => y[0] === p && y[1] <= 1)) k.add(p + 1, x[1], x[3] * 0.7, 0.75);
+		}
+		const from = rng.pick([48, 52, 56]);
+		if (rng.chance(0.8)) for (let s = from; s < 64; s++) k.add(s, 1, 0.3 + (0.6 * (s - from)) / (64 - from));
+		return { rate: 8, length: 64, notes: k.notes };
+	},
+};
+
+export function drumPattern(rng, groove, meter = 4) {
+	return (GROOVES[groove] || GROOVES.deep)(rng, meter);
+}
+
+// The beats a drum pattern's kick falls on, and how long its loop is in beats.
+export function kickBeats(pattern) {
+	return { beats: pattern.notes.filter((x) => x[1] === 0 && x[4] > 0.9).map((x) => x[0] / pattern.rate).sort((a, b) => a - b), length: pattern.length / pattern.rate };
+}
+
+// --- Percussion --------------------------------------------------------------------
+
+// A loop of an odd length: an even spread of hits, the object changing on its own
+// cycle.
+export function percPattern(h, rng, { rates = [[4, 6], [3, 2], [5, 1], [7, 1], [8, 1]], busy = 0.4, straight = 0.15 } = {}) {
+	const rate = rng.weighted(rates);
+	const length = rng.chance(straight) ? Math.min(MAX_STEPS, rate * 4) : oddLength(rng, rate, 5, 28);
+	const hits = Math.max(2, Math.min(length - 1, Math.round(length * busy * rng.range(0.75, 1.25))));
+	const mask = euclid(hits, length, rng.int(0, Math.max(1, Math.floor(length / hits))));
+	const centre = rng.int(1, 5);
+	const size = rng.pick([2, 3, 3, 4, 5]);
+	const colour = Array.from({ length: size }, () => Math.min(7, Math.max(0, centre + rng.int(-2, 2))));
+	const lean = rng.int(2, 5);
+	const out = isorhythm(mask, colour, (s, k) => vel(k % lean === 0 ? rng.range(0.62, 0.8) : rng.range(0.3, 0.5)));
+	for (const x of out.notes) if (rng.chance(0.2)) x[4] = rng.pick([0.5, 0.7, 0.85]);
+	return { rate, ...out };
+}
+
+// --- Lines ----------------------------------------------------------------------------
+
+// Bar-long shapes in eighths: where a phrase speaks and where it breathes.
+const SPEECH = [
+	[1, 0, 0, 1, 0, 0, 0, 0],
+	[1, 0, 1, 0, 0, 0, 1, 0],
+	[0, 0, 1, 0, 0, 1, 0, 0],
+	[1, 0, 0, 0, 0, 1, 1, 0],
+	[1, 0, 0, 1, 0, 0, 1, 0],
+	[0, 1, 0, 1, 0, 0, 0, 0],
+	[1, 0, 0, 0, 0, 0, 0, 0],
+	[0, 0, 0, 1, 0, 1, 0, 1],
+];
+
+// A melody is a short idea said, varied, answered, and said again, with silence
+// between. It walks on the song's five-note scale and rests on simple tones.
+export function melodyPattern(h, rng, { slow = false, drift = 0.35 } = {}) {
+	const rate = slow ? rng.weighted([[1, 2], [2, 3]]) : 2;
+	const bar = rate * 4;
+	const cell = (shape) => shape.flatMap((on, i) => (on ? [Math.floor((i * bar) / 8)] : [])).filter((x, i, a) => a.indexOf(x) === i);
+	const idea = cell(rng.pick(SPEECH));
+	const reply = cell(rng.pick(SPEECH));
+	const m = h.scale.length;
+	const start = rng.int(Math.round(m * 0.6), Math.round(m * 1.6));
+	// The idea's own contour, reused by every bar that says it.
+	const walk = (from, count) => {
+		const out = [from];
+		for (let i = 1; i < count; i++) out.push(out[i - 1] + rng.weighted([[1, 3], [-1, 3.4], [2, 1], [-2, 1.2], [0, 0.5], [3, 0.4], [-3, 0.4]]));
+		return out;
+	};
+	const contour = walk(0, Math.max(1, idea.length));
+	const answer = walk(rng.pick([-2, -1, 1, 2]), Math.max(1, reply.length));
+	const form = rng.weighted([['aabx', 3], ['axbx', 3], ['aaab', 1], ['abax', 2], ['ax', 2], ['ab', 1.5]]);
+	const notes = [];
+	[...form].forEach((part, b) => {
+		if (part === 'x') return;
+		const onsets = part === 'a' ? idea : reply;
+		const line = part === 'a' ? contour : answer;
+		const lift = part === 'a' && b >= 2 ? rng.pick([0, 0, 1, -1]) : 0;
+		onsets.forEach((s, i) => {
+			let k = start + line[i] + lift;
+			if (k < 0) k = -k;
+			if (k > 2 * m + 1) k = 2 * (2 * m + 1) - k;
+			let row = scaleRow(h, k);
+			if (i === 0) row = nearestIn(row, h.chordDegrees, h.n);
+			const last = i === onsets.length - 1;
+			if (last && part !== 'a') row = nearestIn(row, h.restDegrees, h.n);
+			const next = last ? bar + (form[b + 1] === 'x' ? Math.floor(bar / 2) : 0) : onsets[i + 1];
+			const len = Math.max(1, Math.round((next - s) * (last ? 1 : rng.range(0.7, 1))));
+			notes.push([b * bar + s, row, len, vel(i === 0 ? rng.range(0.74, 0.86) : rng.range(0.52, 0.72)), i > 0 && rng.chance(0.18) ? rng.pick([0.6, 0.75]) : 1]);
+		});
+	});
+	let length = form.length * bar;
+	// Now and then the phrase comes round before the harmony does.
+	if (rng.chance(drift)) {
+		const cut = length - rng.pick([1, 1, 2, 3]) * Math.max(1, rate / 2) * (rng.chance(0.5) ? 1 : 2);
+		const end = Math.max(...notes.map((x) => x[0]));
+		if (cut > end) length = cut;
+	}
+	for (const x of notes) x[2] = Math.min(x[2], length);
+	return { rate, length, notes };
+}
+
+// Calls: a few long notes, high up, on a loop of its own that takes a minute to come
+// back to the same place.
+export function callPattern(h, rng) {
+	const length = rng.pick([29, 35, 37, 41, 47, 50, 53, 61]);
+	const count = rng.int(2, 5);
+	const notes = [];
+	const m = h.scale.length;
+	let step = rng.int(1, 6);
+	let k = rng.int(m, 2 * m);
+	for (let i = 0; i < count && step < length - 2; i++) {
+		const len = Math.min(length - step, rng.int(5, 9));
+		notes.push([step, scaleRow(h, k), len, vel(rng.range(0.55, 0.78)), 1]);
+		k = Math.min(2 * m + 2, Math.max(m - 2, k + rng.pick([1, -1, 1, -2, 2])));
+		step += len + rng.int(2, 11);
+	}
+	return { rate: 1, length, notes };
+}
+
+// Repeating figures. The rhythm and the notes usually have different lengths.
+export function arpPattern(h, rng, { rates = [[4, 6], [2, 2], [3, 1.5], [6, 0.5], [5, 0.5]], busy = 0.62, odd = 0.6, avoid = null } = {}) {
+	const { n, chord } = h;
+	const rate = avoid?.rate || rng.weighted(rates);
+	const bar = rate * 4;
+	const length = avoid?.length || (rng.chance(odd) ? oddLength(rng, rate, 5, 28) : bar * (rng.chance(0.25) && bar <= 16 ? 2 : 1));
+	const tones = [...new Set(chord.flatMap((r) => [r, r + n]))].filter((r) => r >= 0 && r <= 2 * n + 2).sort((a, b) => a - b);
+	const from = rng.int(0, Math.max(0, tones.length - 5));
+	const list = tones.slice(from, from + rng.int(3, 5));
+	const kind = rng.weighted([['up', 2], ['down', 2], ['arch', 2], ['skip', 2.5], ['pedal', 2], ['walk', 2]]);
+	let colour;
+	if (kind === 'up') colour = list;
+	else if (kind === 'down') colour = list.slice().reverse();
+	else if (kind === 'arch') colour = list.concat(list.slice(1, -1).reverse());
+	else if (kind === 'pedal') colour = list.slice(1).flatMap((r) => [list[0], r]);
+	else if (kind === 'skip') colour = [0, 2, 1, 3, 2, 4].map((i) => list[i % list.length]);
+	else {
+		let k = rng.int(3, 7);
+		colour = Array.from({ length: rng.pick([5, 7, 8]) }, () => {
+			k = Math.min(11, Math.max(0, k + rng.pick([-2, -1, 1, 2])));
+			return scaleRow(h, k);
+		});
+	}
+	let mask;
+	if (avoid) {
+		// The other half of a hocket: speak where the first line rests.
+		mask = avoid.mask.map((on) => !on);
+		for (let s = 0; s < mask.length; s++) if (mask[s] && rng.chance(0.25)) mask[s] = false;
+		if (!mask.some(Boolean)) mask[1 % mask.length] = true;
+	} else {
+		const hits = Math.max(2, Math.round(length * busy * rng.range(0.8, 1.15)));
+		mask = hits >= length ? new Array(length).fill(true) : euclid(hits, length, rng.chance(0.3) ? 1 : 0);
+	}
+	const lean = rng.pick([3, 3, 4, 5]);
+	const out = isorhythm(mask, colour, (s, k) => vel(k % lean === 0 ? rng.range(0.7, 0.82) : rng.range(0.42, 0.6)));
+	for (const x of out.notes) {
+		if (rng.chance(0.12)) x[4] = rng.pick([0.6, 0.8]);
+		if (rng.chance(0.12)) x[2] = 2;
+	}
+	return { rate, ...out, mask };
+}
+
+// --- Bass -------------------------------------------------------------------------------
+
+// Bass lines know where the kick is: they start with it (the low end makes both
+// from one wave) or speak in the gaps it leaves.
+export function bassPattern(h, rng, kind) {
+	const { n, fifth } = h;
+	const notes = [];
+	const push = (s, row, len, v) => notes.push([s, row, len, vel(v), 1]);
+	const other = () => rng.weighted([[0, 4], [fifth, 2], [n, 1.4], [n - 1, 1]]);
+	switch (kind) {
+		case 'drone': {
+			// One endless note. The kick takes its place for a moment and hands it back.
+			const length = h.meter * (h.meter > 4 ? 4 : 8);
+			push(0, 0, length, 0.9);
+			return { rate: 1, length, notes, whole: true };
+		}
+		case 'hold': {
+			// Whole notes, with one short word at the end of the phrase.
+			const bars = rng.pick([2, 2, 4]);
+			for (let b = 0; b < bars; b++) {
+				const last = b === bars - 1;
+				push(b * 8, 0, last ? 5 : rng.pick([6, 7, 8]), 0.9);
+				if (last) push(b * 8 + rng.pick([5, 6]), rng.pick([fifth, n - 1, 0]), 2, 0.74);
+			}
+			return { rate: 2, length: bars * 8, notes };
+		}
+		case 'follow': {
+			// One note per kick, held to just before the next.
+			const kicks = h.kicks?.beats?.length ? h.kicks : { beats: [0, 2.5], length: 4 };
+			const length = Math.min(MAX_STEPS, Math.round(kicks.length * 4));
+			const steps = kicks.beats.map((b) => Math.round(b * 4)).filter((s) => s < length);
+			steps.forEach((s, i) => {
+				const next = i + 1 < steps.length ? steps[i + 1] : length + steps[0];
+				push(s, s % 16 === 0 || rng.chance(0.65) ? 0 : other(), Math.max(1, next - s), s % 16 ? 0.8 : 0.9);
+			});
+			return { rate: 4, length, notes };
+		}
+		case 'answer': {
+			// Speaks after each kick.
+			const kicks = h.kicks?.beats?.length ? h.kicks : { beats: [0, 1, 2, 3], length: 4 };
+			const length = Math.min(MAX_STEPS, Math.round(kicks.length * 4));
+			const steps = kicks.beats.map((b) => Math.round(b * 4)).filter((s) => s < length);
+			steps.forEach((s, i) => {
+				const next = i + 1 < steps.length ? steps[i + 1] : length + steps[0];
+				const gap = next - s;
+				if (gap < 2) return;
+				const at = s + (gap >= 6 ? rng.pick([2, 3]) : gap >= 4 ? 2 : 1);
+				push(at % length, rng.chance(0.75) ? 0 : other(), Math.max(1, Math.min(gap - (at - s), rng.int(2, 4))), 0.86);
+				if (gap >= 6 && rng.chance(0.55)) push((s + gap - 1) % length, other(), 1, 0.62);
+			});
+			return { rate: 4, length, notes };
+		}
+		case 'rolling': {
+			for (let s = 0; s < 16; s++) if (s % 4) push(s, rng.chance(0.1) ? rng.pick([n, fifth]) : 0, 1, s % 4 === 2 ? 0.86 : 0.6);
+			return { rate: 4, length: 16, notes };
+		}
+		case 'offbeat': {
+			for (const s of [2, 6, 10, 14]) push(s, s === 14 && rng.chance(0.35) ? rng.pick([n, fifth]) : 0, 2, 0.86);
+			return { rate: 4, length: 16, notes };
+		}
+		case 'orbit': {
+			// A riff whose loop is shorter or longer than the bar.
+			const length = rng.pick([6, 10, 12, 12, 14, 20]);
+			const hits = Math.max(2, Math.round(length * rng.range(0.25, 0.42)));
+			const mask = euclid(hits, length);
+			const colour = [0, 0, rng.pick([fifth, n]), 0, rng.pick([n - 1, fifth, 0])].slice(0, rng.pick([3, 4, 5]));
+			const out = isorhythm(mask, colour, (s) => vel(s === 0 ? 0.9 : rng.range(0.7, 0.84)));
+			const on = out.notes.map((x) => x[0]);
+			out.notes.forEach((x, i) => {
+				const next = i + 1 < on.length ? on[i + 1] : out.length;
+				x[2] = Math.max(1, Math.min(next - x[0], rng.pick([1, 2, 2, 3])));
+			});
+			return { rate: 4, ...out };
+		}
+		case 'long': {
+			// Drum & bass: a long root, then a move.
+			const second = rng.pick([fifth, n - 1, 1]);
+			push(0, 0, 6, 0.92);
+			push(6, rng.pick([0, fifth]), 2, 0.76);
+			push(8, 0, 5, 0.88);
+			push(13, second, 3, 0.82);
+			return { rate: 2, length: 16, notes };
+		}
+		case 'broken': {
+			// Heavy syncopation around a half-time beat.
+			const cells = [
+				[[0, 3], [3, 2], [6, 2], [10, 4]],
+				[[0, 2], [3, 3], [7, 1], [10, 3], [14, 2]],
+				[[0, 5], [6, 1], [7, 1], [10, 6]],
+				[[0, 1], [2, 1], [3, 4], [11, 3], [14, 2]],
+			];
+			const a = rng.pick(cells);
+			const b = rng.pick(cells);
+			for (const [s, l] of a) push(s, s === 0 ? 0 : other(), l, s ? 0.82 : 0.94);
+			for (const [s, l] of b) push(16 + s, s === 0 ? 0 : other(), l, s ? 0.82 : 0.94);
+			return { rate: 4, length: 32, notes };
+		}
+		default: {
+			// A calm walk in eighths.
+			const bars = rng.chance(0.6) ? 2 : 1;
+			const mask = euclid(rng.pick([2, 3, 3]), 8);
+			for (let b = 0; b < bars; b++) {
+				const on = mask.flatMap((x, s) => (x ? [s] : []));
+				on.forEach((s, i) => push(b * 8 + s, i ? other() : 0, (on[i + 1] ?? 8) - s, i ? 0.76 : 0.9));
+			}
+			return { rate: 2, length: bars * 8, notes };
+		}
+	}
+}
+
+// Ties some notes into the note that follows, so a gliding bass slides
+// between them: the move that makes acid lines.
+export function addSlides(pattern, rng, amount = 0.3) {
+	const notes = pattern.notes;
+	for (const note of notes) {
+		const end = note[0] + note[2];
+		const next = notes.some((x) => x !== note && x[0] === end);
+		if (next && end < pattern.length && rng.chance(amount)) note[2] += 1;
+	}
+	return pattern;
+}
+
+// --- Beds -------------------------------------------------------------------------------
+
+export function chordPattern(h, rng, kind) {
+	const { n } = h;
+	const chord = kind === 'stab' || kind === 'pulse' ? h.chord : rng.chance(0.55) ? openVoicing(h.chord, n) : h.chord;
+	const notes = [];
+	const hit = (s, len, v, rows = chord) => rows.forEach((row, i) => notes.push([s, row, len, vel(v * (i ? 0.92 : 1)), 1]));
+	switch (kind) {
+		case 'stab': {
+			// Dub: one or two chords a bar, thrown into the echo.
+			const cell = rng.pick([[2], [3], [6], [3, 10], [2, 11], [6, 14], [10], [3, 6]]);
+			for (const s of cell) hit(s, 1, s === cell[0] ? 0.78 : 0.58);
+			return { rate: 4, length: rng.pick([16, 16, 32, 12, 24]), notes };
+		}
+		case 'pulse': {
+			// A chord repeated on a cycle that is not the bar's.
+			const length = rng.pick([6, 10, 12, 14, 16]);
+			euclid(rng.pick([2, 3]), length).forEach((on, s) => on && hit(s, rng.pick([1, 2]), s ? 0.56 : 0.74));
+			return { rate: 4, length, notes };
+		}
+		case 'keys': {
+			const cell = rng.pick([[[0, 5], [6, 2]], [[0, 3], [3, 5]], [[0, 7]], [[1, 3], [5, 3]]]);
+			for (const [s, l] of cell) hit(s, l, s ? 0.6 : 0.74);
+			return { rate: 2, length: 8, notes };
+		}
+		case 'roll': {
+			// The chord unrolled from the bottom, then left to ring.
+			const every = rng.pick([1, 1, 2]);
+			openVoicing(h.chord, n).forEach((row, i) => notes.push([i * every, row, 16 - i * every, vel(0.76 - i * 0.05), 1]));
+			return { rate: 4, length: 16, notes };
+		}
+		case 'still': {
+			// A chord that never moves; its tones arrive one after another.
+			const length = h.meter * (h.meter > 4 ? 4 : 8);
+			chord.forEach((row, i) => {
+				const at = i && rng.chance(0.5) ? rng.int(1, Math.floor(length / 3)) : 0;
+				notes.push([at, row, length - at, vel(0.74 - i * 0.05), 1]);
+			});
+			return { rate: 1, length, notes, whole: true };
+		}
+		default: {
+			hit(0, h.meter, 0.72);
+			return { rate: 1, length: h.meter, notes };
+		}
+	}
+}
+
+export function dronePattern(h, rng) {
+	const length = h.meter * 4;
+	const notes = [[0, 0, length, 0.8, 1]];
+	if (rng.chance(0.75)) notes.push([0, h.fifth, length, 0.58, 1]);
+	if (rng.chance(0.3)) notes.push([0, h.n, length, 0.46, 1]);
+	// Another tone of the chord comes and goes.
+	if (rng.chance(0.45)) {
+		const at = Math.round(length * rng.pick([0.25, 0.5, 0.375]));
+		notes.push([at, rng.pick(h.chord) + h.n, length - at, 0.44, rng.pick([0.7, 1])]);
+	}
+	return { rate: 1, length, notes };
+}
+
+export function texturePattern(h, rng) {
+	const { n, chord } = h;
+	const length = rng.pick([12, 16, 16, 20, 14]);
+	const notes = [];
+	let step = rng.pick([0, 0, 1, 2]);
+	while (step < length) {
+		const len = Math.min(length - step, rng.int(3, 8));
+		notes.push([step, rng.pick(chord) + n * rng.pick([0, 1, 1]), len, vel(rng.range(0.5, 0.75)), rng.pick([0.7, 0.85, 1])]);
+		step += len + rng.int(0, 3);
+	}
+	return { rate: 1, length, notes };
+}
+
+// Rattles are felt before they are noticed: a few beats, then gone.
+export function rattlePattern(h, rng) {
+	const notes = [];
+	const cell = rng.pick([
+		[[6, 2]],
+		[[12, 4]],
+		[[2, 2], [10, 2]],
+		[[0, 4], [8, 4]],
+		[[4, 4], [14, 2]],
+		[[0, 16]],
+		[[7, 1], [15, 1]],
+	]);
+	cell.forEach(([s, l], i) => notes.push([s, 0, l, vel(rng.range(0.6, 0.85)), i ? rng.pick([0.7, 1]) : 1]));
+	return { rate: 1, length: 16, notes };
+}

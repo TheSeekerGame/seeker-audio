@@ -4,9 +4,9 @@
 // screen, under the thumb.
 
 import { h, iconEl, svg, ICONS, popover, closePopover, modal, toast } from './dom.js';
-import { BASES, temposFor, tempoIndex, tempoLabel, rootHz, ROOT_OCTAVES, indexRatio, ratioLabel } from '../tuning.js';
+import { BASES, temposFor, tempoIndex, tempoLabel, rootHz, ROOT_OCTAVES, indexRatio, ratioLabel, nearestStep } from '../tuning.js';
 import { MOODS } from '../moods.js';
-import { changePalette, moodFor, MAX_BARS, MAX_SECTIONS, METERS } from '../state.js';
+import { changePalette, moodFor, MAX_BARS, MAX_SECTIONS, METERS, SECTION_TONES } from '../state.js';
 import { STYLES, STYLE_ORDER, generateHarmony } from '../generate.js';
 import { Rng } from '../rng.js';
 import { encode, encodeStored, decode, songUrl, xIntentUrl } from '../share.js';
@@ -343,7 +343,7 @@ export class Top {
 
 	renderForm() {
 		const { form, meter, layers } = this.app.comp;
-		const key = JSON.stringify([form, meter, layers.map((l) => l.sections)]);
+		const key = JSON.stringify([form, meter, this.app.comp.base, layers.map((l) => l.sections)]);
 		if (key === this.formKey) return;
 		this.formKey = key;
 		// Each block is as tall as the share of layers that play in that section.
@@ -351,7 +351,46 @@ export class Top {
 			const share = layers.length ? layers.filter((l) => l.sections === -1 || (l.sections >> s) & 1).length / layers.length : 1;
 			return h('i', { style: { height: `${Math.round(5 + 11 * share)}px` }, class: s === this.section ? 'now' : '' });
 		});
-		this.form.replaceChildren(h('span', { class: 'label' }, 'form'), h('span', { class: 'blocks' }, ...this.blocks), h('span', { class: 'label' }, `${meter}/4`));
+		const steps = form.tones.length > 1 ? form.tones.map((t) => this.stepHz(t)) : [];
+		this.form.replaceChildren(h('span', { class: 'label' }, 'form'), h('span', { class: 'blocks' }, ...this.blocks), h('span', { class: 'label' }, steps.length ? `${[...new Set(steps)].slice(0, 3).join('·')} Hz` : `${meter}/4`));
+	}
+
+	// The base as a section's step makes it: 9/8 of 32 is 36.
+	stepHz(tone) {
+		const [num, den] = nearestStep(tone);
+		return String(Math.round(((this.app.comp.base * num) / den) * 100) / 100);
+	}
+
+	// The notes the sections stand on, one after another: tap one to change it.
+	stepsRow() {
+		const app = this.app;
+		const seg = h('div', { class: 'seg' });
+		const size = (tone) => nearestStep(tone).reduce((a, b) => a / b);
+		const order = SECTION_TONES.slice().sort((a, b) => size(a) - size(b));
+		const draw = () => {
+			const { tones } = app.comp.form;
+			const set = (next) => {
+				app.change((c) => (c.form.tones = next));
+				draw();
+			};
+			seg.replaceChildren(
+				...tones.map((tone, i) =>
+					h(
+						'button',
+						{
+							class: 'on',
+							title: `${ratioLabel(nearestStep(tone))} of the base — tap for the next`,
+							onclick: () => set(tones.map((t, k) => (k === i ? order[(order.indexOf(t) + 1) % order.length] : t))),
+						},
+						this.stepHz(tone),
+					),
+				),
+				tones.length > 1 ? h('button', { title: 'one fewer', onclick: () => set(tones.length === 2 ? [1] : tones.slice(0, -1)) }, '−') : '',
+				tones.length < MAX_SECTIONS ? h('button', { title: 'one more', onclick: () => set([...tones, tones.length % 2 ? 9 : 1]) }, '+') : '',
+			);
+		};
+		draw();
+		return h('div', { class: 'form-row' }, h('div', {}, 'moves to', h('small', {}, 'the note each section stands on, in Hz, taken in turn; everything moves with it')), seg);
 	}
 
 	openForm() {
@@ -377,6 +416,8 @@ export class Top {
 			h('div', { class: 'heading' }, 'form — how the song unfolds'),
 			pick('sections', 'one simply loops; with more, choose who plays in each with the dots on every layer', Array.from({ length: MAX_SECTIONS }, (_, i) => [i + 1, String(i + 1)]), form.count, (c, v) => (c.form.count = v)),
 			pick('bars in a section', '', [4, 8, 16].map((n) => [n, String(n)]), form.bars, (c, v) => (c.form.bars = v)),
+			this.stepsRow(),
+			pick('kick and sub', 'while the rest moves', [[true, 'stay'], [false, 'move']], form.ground, (c, v) => (c.form.ground = v)),
 			pick('turns', 'the kick steps aside before a new section', [[true, 'on'], [false, 'off']], form.fills, (c, v) => (c.form.fills = v)),
 			pick('beats in a bar', 'harmony and sections count in these; every layer keeps its own loop', METERS.map((n) => [n, String(n)]), meter, (c, v) => (c.meter = v)),
 		]);

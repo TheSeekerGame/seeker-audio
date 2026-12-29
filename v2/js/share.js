@@ -3,10 +3,11 @@
 // that link previews fetch fresh. Links with the song in the fragment (#s=…)
 // still open. Two forms, and a link uses the shorter:
 //
-//   seed  "g3.7-42.2kq8f0.k3x1[.patch]": a song made by ✦ is rebuilt from its
+//   seed  "g4.7-42.2kq8f0.k3x1[.patch]": a song made by ✦ is rebuilt from its
 //         generator version, style, base (left out for 48 Hz), and seed; the four
-//         characters after the seed fingerprint the generated song, so a link from
-//         an older generator is recognized. Edits since then travel as a patch.
+//         characters after the seed fingerprint the generated song, so one that no
+//         longer comes out the same is recognized. Edits since then travel as a
+//         patch. Older generators are kept (gen3/), so their links stay true.
 //   full  "z…": the whole song packed into positional arrays (parameters as
 //         knob-grid integers, notes as small deltas), deflated, base64url.
 //
@@ -23,6 +24,15 @@ import { STYLE_ORDER, GENERATOR_VERSION, generateComposition } from './generate.
 
 const FORMAT = 3;
 const FIRST_GENERATOR = 3;
+const NOW = { version: GENERATOR_VERSION, INSTRUMENTS, EFFECTS, generateComposition };
+
+// A generator and the parameters it knew. Old ones are fetched when a link needs them.
+async function generator(version) {
+	if (version !== 3) return NOW;
+	const [{ generateComposition: generate }, defs] = await Promise.all([import('./gen3/generate.js'), import('./gen3/instruments.js')]);
+	return { version: 3, INSTRUMENTS: defs.INSTRUMENTS, EFFECTS: defs.EFFECTS, generateComposition: generate };
+}
+
 const ROLE_ORDER = Object.keys(ROLES);
 const pct = (x) => Math.round(x * 100);
 const twentieths = (x) => Math.round(x * 20);
@@ -45,8 +55,9 @@ function unpackParams(defs, values) {
 }
 
 // withOrigin appends where a generated song came from (for browser storage,
-// so a reloaded song can still be shared as a short seed link).
-export function pack(comp, withOrigin = false) {
+// so a reloaded song can still be shared as a short seed link). `as` packs a song
+// the way an older generator's links did, without what came later.
+export function pack(comp, withOrigin = false, as = NOW) {
 	const packed = [
 		FORMAT,
 		comp.name,
@@ -78,14 +89,14 @@ export function pack(comp, withOrigin = false) {
 				pct(l.pan),
 				pct(l.space),
 				pct(l.echo),
-				packParams(INSTRUMENTS[l.engine].params, l.params),
+				packParams((as.INSTRUMENTS[l.engine] || INSTRUMENTS[l.engine]).params, l.params),
 				[l.pattern.rate, l.pattern.length, notes],
-				l.fx.map((f) => [EFFECT_ORDER.indexOf(f.type), f.on ? 1 : 0, packParams(EFFECTS[f.type].params, f.params)]),
+				l.fx.map((f) => [EFFECT_ORDER.indexOf(f.type), f.on ? 1 : 0, packParams((as.EFFECTS[f.type] || EFFECTS[f.type]).params, f.params)]),
 				pct(l.sidechain),
 				l.sections,
 			];
 		}),
-		[BASES.indexOf(comp.base), comp.meter, comp.form.bars, comp.form.count, comp.form.fills ? 1 : 0],
+		[BASES.indexOf(comp.base), comp.meter, comp.form.bars, comp.form.count, comp.form.fills ? 1 : 0, ...(as.version > 3 ? [comp.form.tones, comp.form.ground ? 1 : 0] : [])],
 	];
 	if (withOrigin && comp.origin) packed.push([comp.origin.v, comp.origin.seed, comp.origin.style, comp.origin.base]);
 	return packed;
@@ -113,7 +124,7 @@ export function unpack(data) {
 		origin: Array.isArray(origin) ? { v: origin[0], seed: origin[1], style: origin[2], base: origin[3] } : null,
 		base: BASES[song[0]],
 		meter: song[1],
-		form: { bars: song[2], count: song[3], fills: !!song[4] },
+		form: { bars: song[2], count: song[3], fills: !!song[4], tones: song[5], ground: song[6] !== 0 },
 		name,
 		style: STYLE_ORDER[style] ?? null,
 		palette,
@@ -253,12 +264,18 @@ export function encodeStored(comp) {
 	return packText(pack(comp, true));
 }
 
+const bare = (comp) => JSON.stringify(comp, (key, value) => (key === 'id' || key === 'origin' ? undefined : value));
+
 async function encodeSeed(comp) {
 	const { v, seed, style, base: hz } = comp.origin;
-	if (v !== GENERATOR_VERSION) return null;
-	const base = pack(generateComposition(seed, style, hz));
+	const from = await generator(v);
+	if (from.version !== v) return null;
+	const now = pack(comp, false, from);
+	// An older generator's link cannot carry what was added to the song since.
+	if (from !== NOW && bare(unpack(now)) !== bare(unpack(pack(comp)))) return null;
+	const base = pack(from.generateComposition(seed, style, hz), false, from);
 	const head = `g${v}.${style ? STYLE_ORDER.indexOf(style) : 'x'}${hz === BASES[0] ? '' : `-${hz}`}.${seed.toString(36)}.${fingerprint(base)}`;
-	const patch = makePatch(base, pack(comp));
+	const patch = makePatch(base, now);
 	return patch ? `${head}.${await packText(patch)}` : head;
 }
 
@@ -270,8 +287,8 @@ export async function encode(comp) {
 	return seeded && seeded.length < full.length ? seeded : full;
 }
 
-// Resolves to the song. A seed link made by an older generator is rebuilt by
-// this one, and the song comes back marked `outdated`.
+// Resolves to the song. A seed link that its generator no longer turns into the same
+// song comes back marked `outdated`.
 export async function decode(text) {
 	if (text[0] !== 'g') return unpack(await unpackText(text));
 	const [version, kind, seedText, hash, patchText] = text.slice(1).split('.');
@@ -280,11 +297,12 @@ export async function decode(text) {
 	const hz = BASES.includes(Number(hzText)) ? Number(hzText) : BASES[0];
 	const style = styleCode === 'x' ? null : STYLE_ORDER[Number(styleCode)] ?? null;
 	const seed = parseInt(seedText, 36) >>> 0;
-	const base = pack(generateComposition(seed, style, hz));
+	const from = await generator(Number(version));
+	const base = pack(from.generateComposition(seed, style, hz), false, from);
 	const packed = patchText ? applyPatch(base, await unpackText(patchText)) : base;
 	const comp = unpack(packed);
-	comp.origin = { v: GENERATOR_VERSION, seed, style, base: hz };
-	if (Number(version) !== GENERATOR_VERSION || fingerprint(base) !== hash) comp.outdated = true;
+	comp.origin = { v: from.version, seed, style, base: hz };
+	if (Number(version) !== from.version || fingerprint(base) !== hash) comp.outdated = true;
 	return comp;
 }
 

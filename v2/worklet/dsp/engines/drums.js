@@ -12,11 +12,30 @@
 // Pitched parts sit on palette harmonics of the base. Noise is unpitched, which
 // the tuning leaves free.
 
-import { PolyEngine, Voice } from '../poly.js';
+import { PolyEngine, Voice, MAX_BLOCK } from '../poly.js';
 import { Noise, SVF, OnePole, Saturator, clamp, lerp, panGains, sin1, softClip, decayCoef } from '../core.js';
 import { instrumentDefaults } from '../../../js/instruments.js';
 import { indexValue } from '../../../js/tuning.js';
 import { TRIMS } from './trims.js';
+import { PaperGate, bell, lead, sides } from '../paper.js';
+
+const HIT_L = new Float32Array(MAX_BLOCK);
+const HIT_R = new Float32Array(MAX_BLOCK);
+const MIX_L = new Float32Array(MAX_BLOCK);
+const MIX_R = new Float32Array(MAX_BLOCK);
+const GRAIN_L = new Float32Array(MAX_BLOCK);
+const GRAIN_R = new Float32Array(MAX_BLOCK);
+
+// Smooth hats, by what they stand in for: the bell they follow (in seconds), the
+// band they fill, how much of the paper's grain is in them, and a level that keeps
+// them as loud as the struck ones.
+const SMOOTH = {
+	closed: { rise: 0.0055, fall: 0.0043, hp: 2200, hpq: 0.5, lp: 8300, lpq: 0.68, grain: 0.8, level: 0.72 },
+	ghost: { rise: 0.003, fall: 0.003, hp: 3600, hpq: 0.6, lp: 9500, lpq: 0.68, grain: 0.8, level: 0.56 },
+	open: { rise: 0.008, fall: 0.054, hp: 3400, hpq: 0.6, lp: 11500, lpq: 0.7, grain: 0.25, open: true, level: 0.32 },
+	cymbal: { rise: 0.0097, fall: 0.054, hp: 1650, hpq: 0.95, lp: 12000, lpq: 0.62, grain: 0.25, open: true, level: 0.3 },
+	shaker: { rise: 0.0075, fall: 0.0075, hp: 4300, hpq: 0.5, lp: 11000, lpq: 0.62, grain: 0.6, level: 0.5 },
+};
 
 export const KICK = 0;
 export const CLOSED_HAT = 3;
@@ -221,6 +240,10 @@ class DrumVoice extends Voice {
 		this.engine = engine;
 		this.noise = new Noise(seed);
 		this.f = Array.from({ length: 6 }, () => new SVF());
+		this.dark = [new SVF(), new SVF()];
+		this.air = [new SVF(), new SVF(), new SVF(), new SVF()];
+		this.smooth = null;
+		this.depth = 0;
 		this.hpL = new OnePole();
 		this.hpR = new OnePole();
 		this.lp = new OnePole();
@@ -247,7 +270,8 @@ class DrumVoice extends Voice {
 		const base = engine.kickHz();
 		// No two hits are quite alike: brightness and length move by a few percent.
 		const vary = this.noise.next();
-		const tone = (0.75 + p.tone * 0.5) * (1 + vary * 0.04) * (0.94 + vel * 0.08);
+		const depth = row === KICK ? 0 : p.depth;
+		const tone = (0.75 + p.tone * 0.5) * (1 + vary * 0.04) * (0.94 + vel * 0.08) * (1 - depth * 0.42);
 		const bright = (0.6 + p.tone * 0.8) * (0.75 + vel * 0.45);
 		this.recipe = r;
 		this.row = row;
@@ -261,6 +285,8 @@ class DrumVoice extends Voice {
 		this.sat.reset();
 		this.t = 0;
 		this.wide = p.width;
+		this.soften(depth);
+		this.smooth = null;
 		[this.pl, this.pr] = panGains(orbitPan(ROW_PAN[row], ROAM[row], engine.ctx.step, p.orbit) * p.width);
 		const length = (range) => lerp(range[0], range[1], p.decay) * (1 + vary * 0.06);
 		const pair = (a, b, freqL, q, spread = 0.035) => {
@@ -270,10 +296,10 @@ class DrumVoice extends Voice {
 		switch (r.type) {
 			case 'kick': {
 				this.amp = vel;
-				this.click = vel * r.click * bright * 1.1;
+				this.click = vel * r.click * bright * 1.1 * (1 - p.depth * 0.85);
 				this.clickMul = decayCoef(0.0045, sr);
 				this.hpL.setFreq(r.clickHp * tone, sr);
-				this.knock = vel * r.knock;
+				this.knock = vel * r.knock * (1 - p.depth * 0.6);
 				this.knockMul = decayCoef(0.035, sr);
 				this.phase = 0;
 				this.inc1 = (base * 4) / sr;
@@ -377,6 +403,7 @@ class DrumVoice extends Voice {
 				pair(2, 3, r.hp * tone, 0.62, 0.03);
 				this.snap = vel * bright * r.spark;
 				this.snapMul = decayCoef(0.0032, sr);
+				this.soothe(open ? (r.open[1] > 0.1 ? 'open' : 'ghost') : 'closed', t);
 				break;
 			}
 			case 'tom': {
@@ -433,6 +460,7 @@ class DrumVoice extends Voice {
 				this.bellMul = decayCoef(0.6, sr);
 				this.snap = vel * bright * 0.35;
 				this.snapMul = decayCoef(0.004, sr);
+				this.soothe('cymbal', t * 0.6);
 				break;
 			}
 			case 'puff': {
@@ -461,6 +489,8 @@ class DrumVoice extends Voice {
 				this.rise = 1 / Math.max(1, sr * r.attack * (1 + vary * 0.2));
 				this.rising = true;
 				this.ampMul = decayCoef(length(r.decay), sr);
+				this.metal = 0;
+				this.soothe('shaker', length(r.decay));
 				pair(0, 1, r.hp * tone, 0.8, 0.05);
 				break;
 			}
@@ -469,7 +499,121 @@ class DrumVoice extends Voice {
 
 	release() {}
 
+	// Turns a hat into its smooth self: the noise swells over a few milliseconds
+	// instead of being struck, closes instead of fading, and is another one in each ear.
+	soothe(name, t60) {
+		const p = this.engine.params;
+		if (p.smooth <= 0.005) return;
+		const kind = SMOOTH[name];
+		const { sr, vel } = this;
+		this.smooth = kind;
+		// The first third of the control lets the struck hat go.
+		this.struck = Math.max(0, 1 - p.smooth * 3);
+		this.bellRise = kind.rise * (0.3 + 0.7 * p.smooth);
+		this.bellFall = kind.open ? Math.max(0.045, t60 * 0.5) : kind.fall * clamp(t60 / 0.024, 0.6, 5);
+		this.bellAt = -lead(this.bellRise, kind.open);
+		// A longer one is a little softer at its height; metal adds to the noise.
+		const usual = kind.open ? 0.15 : kind.fall;
+		this.swelled = (Math.sqrt(1 - this.struck ** 2) * kind.level * vel * (usual / this.bellFall) ** 0.4) / Math.sqrt(1 + (this.metal * 0.6) ** 2);
+		this.choked = 0;
+		const tilt = (0.8 + p.tone * 0.4) * (0.92 + vel * 0.1) * (1 - p.depth * 0.22);
+		const [a, b, c, d] = this.air;
+		for (const f of this.air) f.reset();
+		a.set(kind.hp * tilt * 0.98, kind.hpq, sr);
+		b.set(kind.hp * tilt * 1.02, kind.hpq, sr);
+		c.set(kind.lp * tilt * 0.98, kind.lpq, sr);
+		d.set(kind.lp * tilt * 1.02, kind.lpq, sr);
+		[this.same, this.apart] = sides(p.width);
+	}
+
+	renderSmooth(L, R, start, end) {
+		const { smooth: kind, bellRise, bellFall, same, apart, metal } = this;
+		const level = this.swelled;
+		const [a, b, c, d] = this.air;
+		const { grain } = kind;
+		const from = this.engine.grainFor();
+		const dt = 1 / this.sr;
+		const ph = this.metalPhase;
+		for (let i = start; i < end; i++) {
+			let sq = 0;
+			if (metal > 0) {
+				for (let k = 0; k < 6; k++) {
+					ph[k] += this.metalInc[k];
+					if (ph[k] >= 1) ph[k] -= 1;
+					sq += ph[k] < 0.5 ? 0.14 : -0.14;
+				}
+				sq *= metal;
+			}
+			let g = bell(this.bellAt, bellRise, bellFall, kind.open) * level;
+			this.bellAt += dt;
+			if (this.choked) g *= this.choked *= 0.9992;
+			const x = this.noise.next();
+			const y = this.noise.next();
+			const l = (x * same + y * apart + sq) * (1 + grain * (GRAIN_L[i - from] - 0.25));
+			const r = (x * same - y * apart + sq) * (1 + grain * (GRAIN_R[i - from] - 0.25));
+			L[i] += c.lp(a.hp(l * g)) * this.pl;
+			R[i] += d.lp(b.hp(r * g)) * this.pr;
+		}
+		if (this.bellAt > bellFall * (kind.open ? 1 : 8) + 0.002) this.smooth = null;
+	}
+
+	// Depth, for everything but the kick: a hit that starts over a millisecond or two
+	// instead of at once, and loses its highs the way things further away do. Hats of
+	// the owner's own music sit near the middle of this range.
+	soften(depth) {
+		this.depth = depth;
+		if (depth <= 0.005) return;
+		this.round = 1 / Math.max(1, depth * 0.0024 * this.sr);
+		this.onset = 0;
+		const cutoff = 17000 * (3600 / 17000) ** depth * (0.8 + this.vel * 0.3);
+		for (const f of this.dark) {
+			f.reset();
+			f.set(cutoff, 0.6, this.sr);
+		}
+	}
+
 	render(L, R, start, end) {
+		if (!this.smooth) return this.renderStruck(L, R, start, end);
+		this.renderSmooth(L, R, start, end);
+		if (this.struck > 0) {
+			const n = end - start;
+			MIX_L.fill(0, 0, n);
+			MIX_R.fill(0, 0, n);
+			this.renderStruck(MIX_L, MIX_R, 0, n);
+			for (let i = 0; i < n; i++) {
+				L[start + i] += MIX_L[i] * this.struck;
+				R[start + i] += MIX_R[i] * this.struck;
+			}
+		}
+		// One may end before the other.
+		this.active = !!this.smooth;
+	}
+
+	renderStruck(L, R, start, end) {
+		if (this.depth <= 0.005) return this.renderHit(L, R, start, end);
+		for (let from = start; from < end && this.active; from += MAX_BLOCK) {
+			const to = Math.min(end, from + MAX_BLOCK);
+			const n = to - from;
+			HIT_L.fill(0, 0, n);
+			HIT_R.fill(0, 0, n);
+			this.renderHit(HIT_L, HIT_R, 0, n);
+			const [a, b] = this.dark;
+			// What the highs took with them comes back as level.
+			const makeup = 1 + this.depth * 0.95;
+			for (let i = 0; i < n; i++) {
+				let g = makeup;
+				if (this.onset < 1) {
+					this.onset += this.round;
+					const u = this.onset < 1 ? this.onset : 1;
+					g = makeup * u * u * (3 - 2 * u);
+				}
+				L[from + i] += a.lp(HIT_L[i] * g);
+				R[from + i] += b.lp(HIT_R[i] * g);
+			}
+		}
+	}
+
+	renderHit(L, R, start, end) {
 		switch (this.recipe.type) {
 			case 'kick':
 				return this.renderKick(L, R, start, end);
@@ -796,6 +940,7 @@ export class DrumsEngine extends PolyEngine {
 		this.sat = [new Saturator(), new Saturator()];
 		this.attack = 1 - Math.exp(-1 / (0.004 * sr));
 		this.releaseCoef = 1 - Math.exp(-1 / (0.09 * sr));
+		this.grain = new PaperGate(sr, 0x5eed);
 		// A short tail so the bus keeps running while hits ring out.
 		this.tail = Math.round(sr * 0.3);
 	}
@@ -812,17 +957,37 @@ export class DrumsEngine extends PolyEngine {
 		const p = this.params;
 		const r = (KITS[p.style] || KITS.deep).rows[KICK];
 		const punch = 0.6 + p.punch * 0.8;
+		// A deep kick begins its fall lower and slower, and stays longer.
+		const { depth } = p;
 		return {
 			freq: this.kickHz(),
-			drop: r.drop * punch,
-			dropTime: r.dropTime,
-			zap: r.zap * punch * (0.7 + p.tone * 0.6),
-			zapTime: r.zapTime,
+			drop: r.drop * punch * (1 - depth * 0.3),
+			dropTime: r.dropTime * (1 + depth * 0.35),
+			zap: r.zap * punch * (0.7 + p.tone * 0.6) * (1 - depth * 0.55),
+			zapTime: r.zapTime * (1 + depth * 0.3),
 			level: r.level,
-			hold: r.hold,
-			decay: lerp(r.decay[0], r.decay[1], p.decay),
-			drive: r.drive * (0.5 + p.punch),
+			hold: r.hold * (1 + depth * 0.35),
+			decay: lerp(r.decay[0], r.decay[1], p.decay) * (1 + depth * 0.4),
+			drive: r.drive * (0.5 + p.punch) * (1 - depth * 0.35),
 		};
+	}
+
+	process(L, R, start, end) {
+		this.blockStart = start;
+		this.blockLength = end - start;
+		this.grained = false;
+		super.process(L, R, start, end);
+	}
+
+	// The grain in smooth hats: the same trembling paper, on the sub's own note. All
+	// hats of a block share it. Returns the sample its tables begin at.
+	grainFor() {
+		if (!this.grained) {
+			const { low, base } = this.ctx;
+			this.grained = true;
+			this.grain.fill(GRAIN_L, GRAIN_R, this.blockLength, (low?.active ? low.freq : base || 48) / this.sr);
+		}
+		return this.blockStart;
 	}
 
 	chokeOpenHats(except) {
@@ -831,6 +996,7 @@ export class DrumsEngine extends PolyEngine {
 			if (v !== except && v.active && v.row === OPEN_HAT) {
 				v.ampMul = Math.min(v.ampMul, mul);
 				v.roomMul = Math.min(v.roomMul, mul);
+				v.choked ||= 1;
 			}
 		}
 	}

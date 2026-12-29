@@ -10,14 +10,21 @@
 //   blades   a soft chop with a tone that sweeps past, like a rotor
 //   chain    irregular strikes, some cycles left out, no two alike
 //
+// and three softer ones, which are more felt than heard (../paper.js):
+//
+//   paper    a slip of paper that the sub sets trembling, different in each ear
+//   flutter  quick ticks that swell and shut, long and short in turn
+//   shadow   a hiss with no strikes at all that breathes with the sub's own wave
+//
 // Each strike also hits a few small resonances, the object that rattles. The
 // count of cycles comes from the low end and restarts on every kick, so the
 // pattern is the same after each one. With no bass playing it hums on the base.
 
-import { PolyEngine, Voice } from '../poly.js';
+import { PolyEngine, Voice, MAX_BLOCK } from '../poly.js';
 import { Env, Noise, SVF, chanceAt, clamp, lerp, sin1 } from '../core.js';
 import { instrumentDefaults } from '../../../js/instruments.js';
 import { subFrequency } from '../lowend.js';
+import { PaperGate, SHADOW, flutterAt, sides, softTone } from '../paper.js';
 
 // How far the noise is open over one cycle of the sub, measured from a record
 // where a room rattles: peaks just before the falling zero crossing and, weaker,
@@ -42,6 +49,17 @@ const OBJECTS = {
 	sand: { f: [5200, 7400], q: 1.6, noise: 0.8 },
 };
 
+// The soft modes: where their noise begins and ends, the resonance at both ends, and
+// a level that makes them as loud as each other.
+const SOFT = {
+	paper: { hp: 1700, hpq: 0.7, hp2: 0, lp: 10500, lpq: 0.62, level: 0.125 },
+	flutter: { hp: 4300, hpq: 0.5, hp2: 0, lp: 12500, lpq: 0.6, level: 0.43 },
+	shadow: { hp: 5200, hpq: 0.54, hp2: 1.3, lp: 12000, lpq: 0.6, level: 0.128 },
+};
+const GATE_L = new Float32Array(MAX_BLOCK);
+const GATE_R = new Float32Array(MAX_BLOCK);
+const FINE = 8;
+
 class RattleVoice extends Voice {
 	constructor(sr, engine, seed) {
 		super();
@@ -53,12 +71,16 @@ class RattleVoice extends Voice {
 		this.hp = [new SVF(), new SVF()];
 		this.lp = [new SVF(), new SVF()];
 		this.res = [0, 1, 2].map(() => [new SVF(), new SVF()]);
+		this.edge = [new SVF(), new SVF()];
+		this.paper = new PaperGate(sr, seed ^ 0x3c6e);
+		this.open = 0;
 		this.strike = 0;
 		this.accent = 1;
 		this.last = -1;
 		this.count = 0;
 		this.free = 0;
 		this.follow = 0;
+		this.next = 0;
 	}
 
 	level() {
@@ -72,7 +94,8 @@ class RattleVoice extends Voice {
 		if (!this.active) {
 			this.strike = 0;
 			this.last = -1;
-			for (const f of [...this.hp, ...this.lp, ...this.res.flat()]) f.reset();
+			for (const f of [...this.hp, ...this.lp, ...this.edge, ...this.res.flat()]) f.reset();
+			this.open = 0;
 		}
 		this.env.set(p.attack, 1, 1, p.release);
 		this.env.trigger();
@@ -83,8 +106,90 @@ class RattleVoice extends Voice {
 		this.env.release();
 	}
 
+	renderSoft(L, R, start, end, kind) {
+		const p = this.engine.params;
+		const { ctx } = this.engine;
+		const { sr, env } = this;
+		const low = ctx.low;
+		const linked = !!low && low.active;
+		const f = linked ? low.freq : subFrequency(this.freq, ctx.base || 48);
+		const every = Math.round(p.every);
+		const n = end - start;
+		const object = OBJECTS[p.object] || OBJECTS.air;
+		const ringing = object.f.length;
+		const tone = softTone(p.tone);
+		// A quarter is the length measured on the records.
+		const stretch = 2 ** ((p.length - 0.25) * 2.4);
+		for (let c = 0; c < 2; c++) {
+			this.hp[c].set(kind.hp * tone, kind.hpq, sr);
+			this.lp[c].set(Math.min(kind.lp * tone, 15000), kind.lpq, sr);
+			if (kind.hp2) this.edge[c].set(kind.hp * tone, kind.hp2, sr);
+			else this.edge[c].set(Math.min(kind.lp * tone * 1.12, 16000), 0.9, sr);
+			for (let k = 0; k < ringing; k++) this.res[k][c].set(object.f[k] * tone * (c ? 1.03 : 0.97), object.q, sr);
+		}
+		const paper = p.mode === 'paper';
+		const flutter = p.mode === 'flutter';
+		if (paper) this.paper.fill(GATE_L, GATE_R, n, f / every / sr, stretch);
+		const [same, apart] = sides(paper ? Math.max(p.width, 0.4) : p.width);
+		const level = this.vel * kind.level;
+		const body = ringing ? Math.max(0.45, object.noise) : 1;
+		const ring = ringing ? 0.32 * Math.sqrt(object.q) : 0;
+		for (let i = 0; i < n; i++) {
+			const at = start + i;
+			this.free += f / sr;
+			const cycles = linked ? low.cycles[at] : this.free;
+			const push = linked ? Math.min(1, low.subLevel[at] * 1.8) * (1 - 0.5 * Math.min(1, low.kickEnvelope[at])) : 0.7;
+			this.follow += (push - this.follow) * 0.002;
+			let gl;
+			let gr;
+			if (paper) {
+				gl = GATE_L[i];
+				gr = GATE_R[i];
+			} else if (flutter) {
+				if (this.count-- <= 0) {
+					this.count = FINE - 1;
+					// Where it will be when the next look is due.
+					this.next = flutterAt((cycles + (FINE * f) / sr) / every, every / f, stretch);
+				}
+				this.open += (this.next - this.open) * 0.2;
+				gl = gr = this.open;
+			} else {
+				const c = cycles / every;
+				gl = gr = SHADOW[((c - Math.floor(c)) * 256) | 0];
+			}
+			const e = env.next() * level * lerp(0.6, this.follow, p.follow);
+			const a = this.nl.next();
+			const b = this.nr.next();
+			let l = this.hp[0].hp((a * same + b * apart) * gl * e);
+			let r = this.hp[1].hp((a * same - b * apart) * gr * e);
+			if (kind.hp2) {
+				l = this.edge[0].hp(l);
+				r = this.edge[1].hp(r);
+			} else {
+				l = this.edge[0].lp(l);
+				r = this.edge[1].lp(r);
+			}
+			l = this.lp[0].lp(l);
+			r = this.lp[1].lp(r);
+			if (ringing) {
+				let rl = 0;
+				let rr = 0;
+				for (let k = 0; k < ringing; k++) {
+					rl += this.res[k][0].bpNorm(l);
+					rr += this.res[k][1].bpNorm(r);
+				}
+				l = l * body + rl * ring;
+				r = r * body + rr * ring;
+			}
+			L[at] += l;
+			R[at] += r;
+		}
+		if (!env.active) this.active = false;
+	}
+
 	render(L, R, start, end) {
 		const p = this.engine.params;
+		if (SOFT[p.mode]) return this.renderSoft(L, R, start, end, SOFT[p.mode]);
 		const ctx = this.engine.ctx;
 		const sr = this.sr;
 		const low = ctx.low;
