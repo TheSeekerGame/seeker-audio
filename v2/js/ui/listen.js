@@ -12,7 +12,13 @@ import { INSTRUMENTS } from '../instruments.js';
 import { STYLES } from '../generate.js';
 import { stepHz, tempoLabel } from '../tuning.js';
 
-const COLORS = LAYER_COLORS.map(hexToRgb);
+// The layers' colors as this view shows them: cold steel with a trace of each hue, so
+// the page reads as one instrument.
+const HUE = 0.35;
+const COLORS = LAYER_COLORS.map(hexToRgb).map((color) => {
+	const light = 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2];
+	return mix([light * 0.9, light * 1.01, light * 1.13], color, HUE);
+});
 const LIFE = 1.4;
 // How long a line between two notes of a layer stays.
 const THREAD = 2.6;
