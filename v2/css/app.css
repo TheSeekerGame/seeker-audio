@@ -2094,3 +2094,485 @@ a.menu-item {
 	opacity: 0.4;
 	pointer-events: none;
 }
+
+/* ---------- listening view: what a shared link opens ---------- */
+
+.is-listening {
+	display: block;
+}
+
+.listen {
+	--quiet: 1;
+	--web: min(100dvh - 262px, 100vw - 620px);
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) var(--web) minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr) auto;
+	grid-template-areas: 'head head head' 'left web right' 'foot foot foot';
+	column-gap: clamp(16px, 3vw, 56px);
+	height: 100dvh;
+	padding: 18px clamp(18px, 2.6vw, 44px) 26px;
+	overflow: hidden;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.listen header {
+	grid-area: head;
+	text-align: center;
+	color: var(--muted);
+	font-size: 13px;
+}
+
+.listen header b {
+	font-weight: 600;
+	letter-spacing: 0.32em;
+	margin-right: -0.32em;
+}
+
+.listen header,
+.listen figcaption,
+.listen footer p {
+	opacity: var(--quiet);
+	transition: opacity 1.2s;
+}
+
+/* Nobody has moved for a while: the words step back. */
+.listen.still {
+	--quiet: 0.5;
+	cursor: none;
+}
+
+.listen.still .web {
+	cursor: none;
+}
+
+.listen .web {
+	grid-area: web;
+	position: relative;
+	align-self: center;
+	width: 100%;
+	aspect-ratio: 1;
+	cursor: pointer;
+	view-transition-name: web;
+	animation: arrive 1.4s var(--ease) both;
+}
+
+.field {
+	view-transition-name: web;
+}
+
+::view-transition-group(web),
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 0.55s;
+	animation-timing-function: var(--ease);
+}
+
+@keyframes arrive {
+	from {
+		opacity: 0;
+		transform: scale(0.94);
+	}
+}
+
+.listen .web canvas {
+	position: absolute;
+	inset: -24px;
+	width: calc(100% + 48px);
+	height: calc(100% + 48px);
+	pointer-events: none;
+}
+
+.listen .center {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 17%;
+	aspect-ratio: 1;
+	transform: translate(-50%, -50%);
+	display: grid;
+	place-items: center;
+	border-radius: 50%;
+	border: 1px solid var(--line-3);
+	background: #000;
+	color: var(--text);
+	transition: border-color 0.3s, transform 0.2s var(--ease), color 0.6s;
+}
+
+.listen .web:hover .center {
+	border-color: var(--text-2);
+	transform: translate(-50%, -50%) scale(1.03);
+}
+
+.listen .center svg {
+	width: 27%;
+	height: 27%;
+}
+
+/* While it plays, stop waits quietly until someone moves. */
+.listen .center.on {
+	border-color: transparent;
+	background: none;
+}
+
+.listen.still .center.on {
+	color: transparent;
+}
+
+.listen .center.busy {
+	border-color: var(--line-2);
+	color: var(--muted);
+}
+
+.listen .center.busy::before {
+	content: '';
+	position: absolute;
+	inset: -1px;
+	border-radius: 50%;
+	border: 1px solid transparent;
+	border-top-color: var(--white);
+	animation: turn 0.9s linear infinite;
+}
+
+@keyframes turn {
+	to {
+		transform: rotate(1turn);
+	}
+}
+
+.listen .side {
+	display: grid;
+	grid-template-rows: 1fr 1fr;
+	align-self: center;
+	height: min(100%, var(--web));
+	gap: 26px;
+	min-height: 0;
+}
+
+.listen .left {
+	grid-area: left;
+}
+
+.listen .right {
+	grid-area: right;
+}
+
+.pane {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+	min-height: 0;
+	margin: 0;
+	animation: fade 1.4s 0.25s both;
+}
+
+.pane .view {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+}
+
+.pane canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+
+.pane figcaption {
+	padding-top: 8px;
+	border-top: 1px solid var(--line);
+	color: var(--muted);
+	font-size: 10.5px;
+}
+
+.of-wave .view,
+.of-spectrum .view,
+.of-layers canvas {
+	-webkit-mask-image: linear-gradient(to right, transparent, #000 22%);
+	mask-image: linear-gradient(to right, transparent, #000 22%);
+}
+
+.of-wave .view {
+	-webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+	mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+}
+
+.rhombus,
+.rhombus svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+
+.rhombus path {
+	fill: none;
+	stroke: var(--line-2);
+	stroke-width: 1;
+	vector-effect: non-scaling-stroke;
+}
+
+.rhombus .dim {
+	stroke: #141418;
+}
+
+.rhombus text {
+	fill: var(--muted);
+	font-size: 5px;
+	text-anchor: middle;
+	dominant-baseline: middle;
+}
+
+.of-layers .names {
+	position: absolute;
+	inset: 0 auto 0 0;
+	z-index: 1;
+	display: flex;
+	flex-direction: column;
+	font-size: 10.5px;
+}
+
+.of-layers .names span {
+	flex: 1;
+	display: flex;
+	align-items: flex-end;
+	padding-bottom: 3px;
+	line-height: 1;
+}
+
+.of-layers canvas {
+	left: 76px;
+	width: calc(100% - 76px);
+}
+
+.listen footer {
+	grid-area: foot;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+}
+
+.listen h1 {
+	margin: 0;
+	font-size: 22px;
+	font-weight: 500;
+	letter-spacing: 0.02em;
+	line-height: 1.3;
+}
+
+.listen footer p {
+	margin: 4px 0 0;
+	color: var(--muted);
+}
+
+/* The song's sections, filling as it goes. */
+.strip {
+	display: flex;
+	gap: 5px;
+	width: min(440px, 100%);
+	margin: 18px 0 20px;
+}
+
+.strip span {
+	position: relative;
+	flex: 1;
+	height: 2px;
+	border-radius: 2px;
+	background: var(--line);
+}
+
+.strip i {
+	display: block;
+	height: 100%;
+	border-radius: inherit;
+	background: var(--text-2);
+	transform: scaleX(0);
+	transform-origin: left;
+}
+
+.strip .now i {
+	background: var(--white);
+}
+
+.strip small {
+	position: absolute;
+	top: 6px;
+	left: 0;
+	right: 0;
+	color: var(--faint);
+	font-size: 9px;
+}
+
+.strip .now small {
+	color: var(--text-2);
+}
+
+.strip:has(small) {
+	margin-bottom: 32px;
+}
+
+.listen .edit {
+	position: relative;
+	height: 42px;
+	padding: 0 22px;
+	gap: 9px;
+	border-color: var(--line-3);
+	color: var(--text);
+	font-size: 13px;
+}
+
+.listen .edit svg {
+	width: 15px;
+	height: 15px;
+}
+
+.listen .edit:hover {
+	background: var(--white);
+	border-color: var(--white);
+	color: var(--inverse);
+}
+
+/* Now and then it blinks: this song can be changed. */
+.listen .edit.nudge {
+	animation: nudge 1.6s ease-in-out 3;
+}
+
+.listen .edit.nudge::after {
+	content: '';
+	position: absolute;
+	inset: -1px;
+	border-radius: inherit;
+	pointer-events: none;
+	animation: invite 1.6s var(--ease) 3;
+}
+
+@keyframes nudge {
+	40% {
+		background: #f2f2f2;
+		border-color: #f2f2f2;
+		color: #000;
+	}
+}
+
+.field .listen-btn {
+	position: absolute;
+	right: 10px;
+	bottom: 10px;
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	color: var(--muted);
+	transition: color 0.15s;
+}
+
+.field .listen-btn:hover {
+	color: var(--text);
+}
+
+.field .listen-btn svg {
+	width: 14px;
+	height: 14px;
+}
+
+/* Upright and narrow screens: the web on top, two instruments under it, four where
+   there is room. */
+@media (max-width: 980px), (max-aspect-ratio: 1/1) {
+	.listen {
+		--web: min(100vw - 32px, 100dvh - 372px, 54dvh);
+		grid-template-columns: 1fr 1fr;
+		grid-template-rows: auto auto minmax(0, 1fr) auto;
+		grid-template-areas: 'head head' 'web web' 'left right' 'foot foot';
+		column-gap: 20px;
+		padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
+	}
+
+	.listen .web {
+		width: var(--web);
+		justify-self: center;
+	}
+
+	.listen .side {
+		align-self: stretch;
+		height: auto;
+		gap: 14px;
+		padding: 6px 0 16px;
+	}
+}
+
+@media (max-width: 640px) {
+	.listen h1 {
+		font-size: 18px;
+	}
+
+	.listen .strip {
+		margin: 12px 0 14px;
+	}
+
+	.listen .strip:has(small) {
+		margin-bottom: 26px;
+	}
+
+	.listen .edit {
+		width: 100%;
+		height: 48px;
+	}
+}
+
+@media (max-width: 980px) and (max-height: 840px), (max-aspect-ratio: 1/1) and (max-height: 840px) {
+	.listen {
+		--web: min(100vw - 32px, 100dvh - 324px);
+	}
+
+	.listen .side {
+		grid-template-rows: 1fr;
+	}
+
+	.listen .of-spectrum,
+	.listen .of-layers {
+		display: none;
+	}
+}
+
+/* A phone on its side: the web on the left, everything else beside it. */
+@media (max-height: 560px) and (min-aspect-ratio: 1/1) {
+	.listen {
+		--web: min(100dvh - 32px, 48vw);
+		grid-template-columns: var(--web) 1fr 1fr;
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		grid-template-areas: 'web head head' 'web left right' 'web foot foot';
+		column-gap: 24px;
+		padding: 14px max(18px, env(safe-area-inset-right)) 16px max(18px, env(safe-area-inset-left));
+	}
+
+	.listen .side {
+		grid-template-rows: 1fr;
+		align-self: stretch;
+		height: auto;
+		padding: 10px 0;
+	}
+
+	.listen .of-spectrum,
+	.listen .of-layers,
+	.listen h1 {
+		font-size: 17px;
+	}
+
+	.listen .strip {
+		margin: 10px 0 12px;
+	}
+
+	.listen .strip:has(small) {
+		margin-bottom: 24px;
+	}
+
+	.listen .edit {
+		width: auto;
+		height: 38px;
+	}
+}

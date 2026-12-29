@@ -13,6 +13,7 @@ A music studio that runs entirely in the browser. Press **✦ surprise** and hea
 - **Space & mix** holds the reverb (room, plate, hall, void, mist, fog, depth, with a shimmer), the echo, swing, and loudness. *Distance* sets the notes behind the bed instead of in front of it, and *tide* lets the beds rise and recede over minutes.
 - **Locks.** Right-click anything a ✦ can change (long-press on a phone) and lock it: the tempo, a knob, the kit, one drum, one drum's notes, a whole layer. It wears a padlock, and no ✦ changes it until you unlock it. Everything else is still drawn anew, so you can keep a bass you like and roll the rest of the song around it. The padlock beside *surprise* counts them and opens the list.
 - **Every drum by itself.** The kick, snare, hats, and the rest each have mute, solo, a level, and a ✦ of their own, beside the pattern and in the sound panel. Roll a snare as often as you like: ‹ and › walk through every one it has had. Click its name for the knobs, or to take that drum straight from another kit.
+- **A shared link opens to be listened to.** The web of notes fills the page and moves with the music: its threads bend where the sound has energy, notes light up and draw lines to each other, drums leave marks on the circle around it, and the ring in the middle is one cycle of the base. Beside it are the wave, the stereo as a rhombus, the spectrum, and every layer's level. The only things to press are play and *edit this song*, which opens the studio with the music still playing. The arrows in the corner of the studio's web lead back.
 - **Undo** brings back the song before a surprise. **rec** records what you hear, *export stems* in the menu renders every layer to its own WAV, and **share** copies the link.
 
 ## How it sounds the way it does
@@ -30,6 +31,7 @@ Everything you hear is made in one audio worklet (`worklet/processor.js`), by pl
 - **Few notes.** A surprise is a drone and an atmosphere first. Its melody is a phrase of a few notes that swell instead of being struck, seconds apart, and it is silent for at least a third of the song. Nothing plays an arpeggio, and percussion has no pitch. With drums, a song goes through sections of about half a minute, and something arrives or leaves at every line: the rest of the kit, a break without the sub, a drop with only the low end, the phrase again an octave down.
 - **Far away.** Six instruments are made for the dark end: *abyss* is a ground that breathes, *drift* a chord that hardly moves, *call* a distant voice, *sheet* bowed metal, *ether* tuned air, and *omen* something large that leans in and leaves. They can send more to the space than is heard of them directly. *Strand* is their opposite: a few bright copies of one tone, each ear its own, that hang still.
 - **Twenty-five instruments**, among them long tones made of stone, water, or breath, one voice that slides and breathes, felt hammers on old strings, wide tones made of hundreds of partials, a low-pass-gate pluck, bowed and struck metal, thirteen basses whose harmonics are locked to the sub (*silk* is a bare sine under a thin series of odd ones, with a second set that opens in the sides on the first beat of a bar), eleven drum kits that go from crisp to deep, tuned percussion, and grain clouds.
+- **The listening view** (`js/ui/listen.js`, `js/ui/visuals.js`, `js/audio/scope.js`). The worklet sends along the sound it has just played, and the page shows the stretch that is leaving the speakers now, however late those are. Every picture starts on a whole cycle of the base, and since every note is a harmonic of it, held notes stand still. One loop draws it all, stops when nothing sounds, and draws less where a device cannot keep up. The studio is not built until someone asks to edit.
 - **Slow computers.** The worklet watches how much of its time it uses and eases off reverb movement, shimmer, and grains before anything can drop out.
 
 ## Links
@@ -43,5 +45,7 @@ There is no build step and nothing to install. Serve the repository root (`pytho
 ```bash
 cd v2 && npm test
 ```
+
+`tools/og.html` draws the link-preview card, `og.png` (CC BY 4.0, like the rest of the artwork), from a real moment of a real song; how to capture it is at its top.
 
 `npm run calibrate` measures every kit, percussion set, and bass model and rewrites `worklet/dsp/engines/trims.js`; run it after changing how one of them sounds.

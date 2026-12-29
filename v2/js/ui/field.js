@@ -1,13 +1,12 @@
-// The harmonic field: every palette pitch from the base up five octaves, laid on
-// a spiral. Angle is position within the octave (the root points up); distance
-// from the centre is height. Notes glow in their layer's color as they sound,
-// and the dots themselves are an instrument: press, hold, and slide.
+// The harmonic field: the web of pitches (web.js) in the studio. Notes glow in
+// their layer's color as they sound, and the dots themselves are an instrument:
+// press, hold, and slide.
 
-import { h, svg, ICONS, showTip, hideTip } from './dom.js';
-import { indexValue, foldHarmonic, ratioLabel, oddPart, rootHz } from '../tuning.js';
+import { h, svg, iconEl, ICONS, showTip, hideTip } from './dom.js';
+import { rootHz } from '../tuning.js';
 import { LAYER_COLORS, isDrums, moodFor } from '../state.js';
+import { webLayout, drawWeb } from './web.js';
 
-const OCTAVES = 6;
 const LIFE = 1.1;
 
 export class Field {
@@ -19,7 +18,8 @@ export class Field {
 		this.rightLabel = h('div', { class: 'corner right' });
 		// The next step on the main path (the phone dock says it instead).
 		this.caption = h('div', { class: 'caption', 'aria-hidden': 'true' });
-		this.el = h('div', { class: 'panel field' }, this.canvas, this.leftLabel, this.rightLabel, this.center, this.caption);
+		this.listen = h('button', { class: 'listen-btn', title: 'watch it play: the view a shared link opens in', 'aria-label': 'listening view', onclick: () => app.openListening() }, iconEl('expand'));
+		this.el = h('div', { class: 'panel field' }, this.canvas, this.leftLabel, this.rightLabel, this.center, this.caption, this.listen);
 		this.nodes = [];
 		this.flashes = [];
 		this.pulses = [];
@@ -73,85 +73,15 @@ export class Field {
 			c.width = Math.round(size * dpr);
 			c.height = Math.round(size * dpr);
 		}
-		const n = comp.palette.length;
-		const cx = size / 2;
-		const outer = size / 2 - 38;
-		const inner = size * 0.13;
-		this.cx = cx;
-		this.inner = inner;
-		this.nodes = [];
-		for (let k = 0; k < OCTAVES; k++) {
-			for (let d = 0; d < n; d++) {
-				const value = indexValue(comp.palette, d);
-				const p = k + Math.log2(value);
-				const angle = 2 * Math.PI * (p - k) - Math.PI / 2;
-				const r = inner + ((outer - inner) * p) / OCTAVES;
-				const harmonic = comp.palette[d];
-				const simplicity = Math.max(0, 1 - Math.log2(oddPart(harmonic)) / 7);
-				this.nodes.push({
-					x: cx + r * Math.cos(angle),
-					y: cx + r * Math.sin(angle),
-					r: (1.6 + 2.2 * simplicity) * (0.8 + (0.4 * k) / OCTAVES),
-					p,
-					k,
-					d,
-					freq: comp.base * 2 ** k * value,
-					index: (k - comp.root) * n + d,
-					label: ratioLabel(foldHarmonic(harmonic)),
-					root: d === 0,
-				});
-			}
-		}
-		this.drawStatic(outer);
-		this.wake();
-	}
-
-	drawStatic(outer) {
+		const web = webLayout(comp, size, size * 0.13);
+		this.cx = web.c;
+		this.inner = web.inner;
+		this.nodes = web.nodes;
 		const g = this.static.getContext('2d');
-		const { dpr, size, cx, inner } = this;
 		g.setTransform(dpr, 0, 0, dpr, 0, 0);
 		g.clearRect(0, 0, size, size);
-		const n = this.app.comp.palette.length;
-		// Rays, one per palette degree.
-		g.lineWidth = 1;
-		for (let d = 0; d < n; d++) {
-			const node = this.nodes[d];
-			const angle = Math.atan2(node.y - cx, node.x - cx);
-			g.strokeStyle = d === 0 ? '#2a2a31' : '#141418';
-			g.beginPath();
-			g.moveTo(cx + inner * Math.cos(angle), cx + inner * Math.sin(angle));
-			g.lineTo(cx + (outer + 8) * Math.cos(angle), cx + (outer + 8) * Math.sin(angle));
-			g.stroke();
-			g.fillStyle = d === 0 ? '#a9a9b2' : '#5c5c66';
-			g.font = '10px JetBrains Mono, ui-monospace, monospace';
-			g.textAlign = 'center';
-			g.textBaseline = 'middle';
-			g.fillText(node.label, cx + (outer + 17) * Math.cos(angle), cx + (outer + 17) * Math.sin(angle));
-		}
-		// Nested polygons: each octave's notes joined in order.
-		for (let k = 0; k < OCTAVES; k++) {
-			const ring = this.nodes.filter((node) => node.k === k);
-			const fade = 0.25 + (0.75 * k) / OCTAVES;
-			g.strokeStyle = `rgba(150,150,165,${0.16 * fade})`;
-			g.beginPath();
-			ring.forEach((node, i) => (i ? g.lineTo(node.x, node.y) : g.moveTo(node.x, node.y)));
-			g.closePath();
-			g.stroke();
-		}
-		// The spiral through every pitch in order.
-		g.strokeStyle = 'rgba(190,190,205,0.22)';
-		g.beginPath();
-		this.nodes.forEach((node, i) => (i ? g.lineTo(node.x, node.y) : g.moveTo(node.x, node.y)));
-		g.stroke();
-		// The composition's root octave.
-		const root = this.app.comp.root;
-		for (const node of this.nodes) {
-			const home = node.k === root;
-			g.fillStyle = node.root ? (home ? '#ececef' : '#9a9aa4') : home ? '#8a8a94' : '#55555e';
-			g.beginPath();
-			g.arc(node.x, node.y, node.r, 0, Math.PI * 2);
-			g.fill();
-		}
+		drawWeb(g, web);
+		this.wake();
 	}
 
 	nodeAt(x, y) {
@@ -221,9 +151,8 @@ export class Field {
 	}
 
 	onTick(tick) {
-		if (document.hidden || !tick.notes.length) return;
-		const ctx = this.app.audio.ctx;
-		const latency = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+		if (document.hidden || !tick.notes.length || !this.el.isConnected) return;
+		const { ctx, latency } = this.app.audio;
 		const sr = ctx.sampleRate;
 		for (const note of tick.notes) {
 			const layer = this.app.comp.layers[note.layer];

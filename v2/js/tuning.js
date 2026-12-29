@@ -90,6 +90,12 @@ export function nearestStep(harmonic) {
 	return num / den > Math.SQRT2 ? [num, den * 2] : [num, den];
 }
 
+// The base as a section's step makes it, in Hz: 9/8 of 32 is 36.
+export function stepHz(base, tone) {
+	const [num, den] = nearestStep(tone);
+	return Math.round(((base * num) / den) * 100) / 100;
+}
+
 // Splits a palette index into its degree and octave.
 export function splitIndex(paletteLength, index) {
 	const octave = Math.floor(index / paletteLength);

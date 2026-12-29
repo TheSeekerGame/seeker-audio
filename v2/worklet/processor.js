@@ -7,6 +7,8 @@ import { Studio } from './dsp/studio.js';
 const POST_INTERVAL = 1 / 30;
 const CHUNK = 16384;
 const RECORD_FLUSH = CHUNK;
+// Room for a little more sound than passes between two reports.
+const SHOWN = 4096;
 
 class StudioProcessor extends AudioWorkletProcessor {
 	constructor() {
@@ -20,6 +22,11 @@ class StudioProcessor extends AudioWorkletProcessor {
 		this.chunkL = new Float32Array(CHUNK);
 		this.chunkR = new Float32Array(CHUNK);
 		this.fill = 0;
+		// What just played, for the listening view to draw.
+		this.showing = false;
+		this.shownL = new Float32Array(SHOWN);
+		this.shownR = new Float32Array(SHOWN);
+		this.shown = 0;
 		this.spent = 0;
 		this.windowStart = 0;
 		this.load = 0;
@@ -37,6 +44,10 @@ class StudioProcessor extends AudioWorkletProcessor {
 				this.recording = !!msg.on;
 				this.fill = 0;
 				break;
+			case 'show':
+				this.showing = !!msg.on;
+				this.shown = 0;
+				break;
 			case 'ping':
 				this.port.postMessage({ type: 'pong', id: msg.id });
 				break;
@@ -50,6 +61,13 @@ class StudioProcessor extends AudioWorkletProcessor {
 		const r = this.chunkR.slice(0, this.fill);
 		this.port.postMessage({ type: 'chunk', l, r, final }, [l.buffer, r.buffer]);
 		this.fill = 0;
+	}
+
+	show(end) {
+		const l = this.shownL.slice(0, this.shown);
+		const r = this.shownR.slice(0, this.shown);
+		this.port.postMessage({ type: 'wave', frame: end - this.shown, l, r }, [l.buffer, r.buffer]);
+		this.shown = 0;
 	}
 
 	// The clock here only ticks in whole milliseconds, but blocks start at random
@@ -89,8 +107,14 @@ class StudioProcessor extends AudioWorkletProcessor {
 			this.fill += n;
 			if (this.fill >= RECORD_FLUSH) this.flush(false);
 		}
+		if (this.showing && this.shown + n <= SHOWN) {
+			this.shownL.set(outL, this.shown);
+			this.shownR.set(outR, this.shown);
+			this.shown += n;
+		}
 		if (currentTime - this.lastPost >= POST_INTERVAL) {
 			this.lastPost = currentTime;
+			if (this.showing) this.show(currentFrame + n);
 			const { song, master } = this.studio;
 			this.port.postMessage({
 				type: 'tick',

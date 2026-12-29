@@ -4,7 +4,7 @@
 // screen, under the thumb.
 
 import { h, iconEl, svg, ICONS, popover, closePopover, modal, toast } from './dom.js';
-import { BASES, temposFor, tempoIndex, tempoLabel, rootHz, ROOT_OCTAVES, indexRatio, ratioLabel, nearestStep } from '../tuning.js';
+import { BASES, temposFor, tempoIndex, tempoLabel, rootHz, ROOT_OCTAVES, indexRatio, ratioLabel, nearestStep, stepHz } from '../tuning.js';
 import { MOODS } from '../moods.js';
 import { changePalette, moodFor, MAX_BARS, MAX_SECTIONS, METERS, SECTION_TONES } from '../state.js';
 import { STYLES, STYLE_ORDER } from '../generate.js';
@@ -84,7 +84,7 @@ export class Top {
 		this.el = h(
 			'header',
 			{ class: 'top' },
-			h('div', { class: 'top-identity' }, h('div', { class: 'brand', title: 'every note is a harmonic of one low tone' }, h('b', {}, 'SEEKER'), h('small', {}, 'v2')), this.name),
+			h('div', { class: 'top-identity' }, h('div', { class: 'brand' }, h('b', {}, 'SEEKER'), h('small', {}, 'v2')), this.name),
 			this.hero,
 			h('div', { class: 'top-utility' }, this.undo, this.redo, this.rec, this.menu),
 			h('div', { class: 'top-transport' }, this.bases, this.tempo, this.root, this.mood, this.harmony, this.form, this.evolve, this.meter),
@@ -369,14 +369,8 @@ export class Top {
 			const share = layers.length ? layers.filter((l) => l.sections === -1 || (l.sections >> s) & 1).length / layers.length : 1;
 			return h('i', { style: { height: `${Math.round(5 + 11 * share)}px` }, class: s === this.section ? 'now' : '' });
 		});
-		const steps = form.tones.length > 1 ? form.tones.map((t) => this.stepHz(t)) : [];
+		const steps = form.tones.length > 1 ? form.tones.map((t) => stepHz(this.app.comp.base, t)) : [];
 		this.form.replaceChildren(h('span', { class: 'label' }, 'form'), h('span', { class: 'blocks' }, ...this.blocks), h('span', { class: 'label' }, steps.length ? `${[...new Set(steps)].slice(0, 3).join('·')} Hz` : `${meter}/4`));
-	}
-
-	// The base as a section's step makes it: 9/8 of 32 is 36.
-	stepHz(tone) {
-		const [num, den] = nearestStep(tone);
-		return String(Math.round(((this.app.comp.base * num) / den) * 100) / 100);
 	}
 
 	// The notes the sections stand on, one after another: tap one to change it.
@@ -400,7 +394,7 @@ export class Top {
 							title: `${ratioLabel(nearestStep(tone))} of the base — tap for the next`,
 							onclick: () => set(tones.map((t, k) => (k === i ? order[(order.indexOf(t) + 1) % order.length] : t))),
 						},
-						this.stepHz(tone),
+						String(stepHz(app.comp.base, tone)),
 					),
 				),
 				tones.length > 1 ? h('button', { title: 'one fewer', onclick: () => set(tones.length === 2 ? [1] : tones.slice(0, -1)) }, '−') : '',
@@ -505,7 +499,7 @@ export class Top {
 			actions.push(
 				h(
 					'button',
-					{ class: 'btn', onclick: () => navigator.share({ title: `${app.comp.name} — SEEKER`, text: `a song where every note is a harmonic of ${app.comp.base} Hz`, url }).catch(() => {}) },
+					{ class: 'btn', onclick: () => navigator.share({ title: `${app.comp.name} — SEEKER`, url }).catch(() => {}) },
 					iconEl('share'),
 					'more…',
 				),
@@ -513,7 +507,7 @@ export class Top {
 		}
 		modal([
 			h('h2', {}, 'share this song'),
-			h('p', {}, 'The link holds the whole song — every note, sound, and effect. Anyone who opens it hears exactly this, and can change it.'),
+			h('p', {}, 'The whole song is in the link.'),
 			h('div', { class: 'link-box' }, h('code', {}, url), h('button', { class: 'btn small', onclick: copy }, 'copy')),
 			h('div', { class: 'actions', style: { justifyContent: 'flex-start' } }, ...actions),
 		]);
@@ -616,7 +610,7 @@ export class Top {
 					},
 				},
 				'about the tuning',
-				h('small', {}, 'why every note is a harmonic of one low tone'),
+				h('small', {}, 'where the pitches come from'),
 			),
 			h(
 				'button',
@@ -663,7 +657,7 @@ function slug(text) {
 export function openAbout() {
 	let close = null;
 	({ close } = modal([
-		h('h2', {}, 'every note is a harmonic of one low tone'),
+		h('h2', {}, 'about the tuning'),
 		h(
 			'p',
 			{},

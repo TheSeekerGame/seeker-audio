@@ -1,11 +1,13 @@
 // Entry point: picks the first song (shared link, last session, or a gentle
-// default), builds the interface, and wires the keyboard.
+// default), shows it, and wires the keyboard. A shared link opens in the listening
+// view; everything else, and "edit this song", opens the studio.
 
 import { App } from './app.js';
 import { Top } from './ui/top.js';
 import { Field } from './ui/field.js';
 import { Layers } from './ui/layers.js';
 import { Editor } from './ui/editor.js';
+import { Listen } from './ui/listen.js';
 import { bindLocks } from './ui/lock.js';
 import { h, toast } from './ui/dom.js';
 import { generateComposition } from './generate.js';
@@ -15,6 +17,8 @@ import { loadCurrent } from './storage.js';
 // What someone new hears. It stands on 48 Hz, and so do their surprises until they
 // choose another base.
 const FIRST_SONG = { seed: 3, style: 'seeker', base: 48 };
+
+const TITLE = document.title;
 
 // Songs shared from the first SEEKER play on its own page, exactly as they always have.
 function openEarlier(payload) {
@@ -43,10 +47,8 @@ async function initialSong() {
 	return { comp: generateComposition(FIRST_SONG.seed, FIRST_SONG.style, FIRST_SONG.base), from: 'new' };
 }
 
-function linkMessage(comp) {
-	return comp.outdated
-		? 'this link was made with an earlier SEEKER — it may sound a little different'
-		: 'song loaded from a link — press play';
+function warnOutdated(comp) {
+	if (comp.outdated) toast('this link was made with an earlier SEEKER — it may sound a little different');
 }
 
 // Physical key positions, so the layout works on any keyboard language.
@@ -74,7 +76,7 @@ function bindKeyboard(app) {
 	document.addEventListener('keydown', (event) => {
 		if (typing(event)) return;
 		const mod = event.metaKey || event.ctrlKey;
-		if (mod && event.code === 'KeyZ') {
+		if (mod && event.code === 'KeyZ' && !app.listening) {
 			event.preventDefault();
 			event.shiftKey ? app.redo() : app.undo();
 			return;
@@ -82,9 +84,10 @@ function bindKeyboard(app) {
 		if (mod || event.altKey) return;
 		if (event.code === 'Space') {
 			event.preventDefault();
-			app.togglePlay();
+			if (!event.repeat) app.togglePlay();
 			return;
 		}
+		if (app.listening) return;
 		if (/^Digit[1-8]$/.test(event.code)) {
 			const index = Number(event.code.slice(5)) - 1;
 			if (index < app.comp.layers.length) app.select(index);
@@ -110,25 +113,69 @@ function bindKeyboard(app) {
 	});
 }
 
-async function boot() {
-	const { comp, from } = await initialSong();
-	const app = new App(comp, { back: from === 'saved' });
-	app.say = toast;
-	const top = new Top(app);
-	const field = new Field(app);
-	const layers = new Layers(app);
-	const editor = new Editor(app);
-	const root = document.getElementById('app');
-	root.replaceChildren(top.el, h('main', { class: 'main' }, field.el, layers.el, editor.el));
-	bindLocks(app);
-	app.notify();
-	bindKeyboard(app);
+// The two ways to see a song. Each is built when it is first needed.
+class Views {
+	constructor(app) {
+		this.app = app;
+		this.root = document.getElementById('app');
+		this.studio = null;
+		this.listen = null;
+		app.openListening = () => this.change(() => this.showListen());
+	}
 
-	if (from === 'link') {
-		toast(linkMessage(comp));
+	showStudio() {
+		const { app } = this;
+		this.listen?.leave();
+		app.listening = false;
+		if (!this.studio) {
+			const top = new Top(app);
+			const field = new Field(app);
+			const layers = new Layers(app);
+			const editor = new Editor(app);
+			this.studio = [top.el, h('main', { class: 'main' }, field.el, layers.el, editor.el)];
+			bindLocks(app);
+		}
+		this.root.classList.remove('is-listening');
+		this.root.replaceChildren(...this.studio);
+		document.title = TITLE;
+		app.notify();
+		app.lookAhead();
+	}
+
+	showListen() {
+		const { app } = this;
+		app.listening = true;
+		this.listen ||= new Listen(app, { edit: () => this.edit() });
+		this.root.classList.add('is-listening');
+		this.root.replaceChildren(this.listen.el);
+		scrollTo(0, 0);
+		this.listen.enter();
+	}
+
+	edit() {
 		// From here on the song lives in this browser; a reload keeps your edits.
 		history.replaceState(null, '', location.pathname);
+		this.change(() => this.showStudio());
 	}
+
+	// Where the browser can, the web glides from its place in one view to the other.
+	change(show) {
+		if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) show();
+		else document.startViewTransition(show);
+	}
+}
+
+async function boot() {
+	const { comp, from } = await initialSong();
+	const listening = from === 'link';
+	const app = new App(comp, { back: from === 'saved', listening });
+	app.say = toast;
+	const views = new Views(app);
+	if (listening) {
+		views.showListen();
+		warnOutdated(comp);
+	} else views.showStudio();
+	bindKeyboard(app);
 
 	// Audio can only start, or come back after the browser paused it, inside a
 	// user gesture: every touch and key press makes sure it is running.
@@ -138,13 +185,14 @@ async function boot() {
 
 	// A song link pasted while the page is open (only a fragment change keeps the page).
 	window.addEventListener('hashchange', async () => {
-		const payload = payloadFromLocation();
+		const payload = payloadFromLocation({ search: '', hash: location.hash });
 		if (!payload) return;
 		try {
 			const comp = await decode(payload);
 			app.load(comp);
-			history.replaceState(null, '', location.pathname);
-			toast(linkMessage(comp));
+			history.replaceState(null, '', `${location.pathname}?s=${payload}`);
+			views.showListen();
+			warnOutdated(comp);
 		} catch (error) {
 			if (error instanceof EarlierLink) openEarlier(payload);
 			toast('that link could not be read');

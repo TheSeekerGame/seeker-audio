@@ -1,0 +1,88 @@
+<!doctype html>
+<!-- The link-preview card (og.png): a real moment of a real song, drawn by the listening
+     view itself. The page is 600 × 315 and captured at twice that. Serve the repository
+     root, then:
+
+     chrome --headless --hide-scrollbars --window-size=600,315 --force-device-scale-factor=2 \
+       --virtual-time-budget=60000 --screenshot=v2/og.png http://localhost:8000/v2/tools/og.html -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>SEEKER link preview</title>
+		<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+		<link rel="stylesheet" href="../css/app.css" />
+		<style>
+			.card.listen { position: relative; display: block; padding: 0; width: 600px; height: 315px; overflow: hidden; background: #000; }
+			.card * { animation: none !important; transition: none !important; }
+			.card .web { position: absolute; left: 22px; top: 8px; width: 299px; }
+			.card .center { color: #fff !important; }
+			.card .center svg { width: 34%; height: 34%; }
+			.card .words { position: absolute; left: 352px; top: 76px; }
+			.card h1 { margin: 0; font-size: 34px; font-weight: 600; letter-spacing: 0.27em; line-height: 1; }
+			.card p { margin: 13px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+			.card .of-wave { position: absolute; left: 352px; right: 30px; top: 162px; height: 92px; }
+			.card .of-wave .view { -webkit-mask-image: linear-gradient(to right, #000 80%, transparent); mask-image: linear-gradient(to right, #000 80%, transparent); }
+			.card figcaption { display: none; }
+		</style>
+	</head>
+	<body>
+		<script type="module">
+			import { h } from '../js/ui/dom.js';
+			import { Listen } from '../js/ui/listen.js';
+			import { decode } from '../js/share.js';
+			import { automix } from '../js/audio/automix.js';
+			import { makeSource, neededSources } from '../js/audio/sources.js';
+			import { tempoBpm } from '../js/tuning.js';
+			import { Studio, songMessages, BLOCK } from '../worklet/dsp/studio.js';
+
+			const query = new URLSearchParams(location.search);
+			const SONG = query.get('s') || 'g7.3.b.qnks';
+			const SECONDS = Number(query.get('t')) || 14.9;
+			const SR = 48000;
+
+			const comp = await decode(SONG);
+			await Promise.all(['400 12px', '500 12px', '600 34px'].map((f) => document.fonts.load(`${f} "JetBrains Mono"`)));
+
+			// The app as the view knows it, with a clock that this page turns by hand.
+			const heard = {};
+			const audio = {
+				ctx: { currentTime: 0, sampleRate: SR },
+				latency: 0,
+				playing: true,
+				bpm: tempoBpm(comp.tempo, comp.base),
+				on: (event, fn) => (heard[event] = fn),
+				show() {},
+				beatNow: () => (audio.ctx.currentTime * audio.bpm) / 60,
+			};
+			window.requestAnimationFrame = () => 0;
+			window.ResizeObserver = class { observe() {} };
+			const app = { comp, audio, preparing: false, subscribe() {}, togglePlay() {} };
+			const view = new Listen(app, { edit() {} });
+			const card = h('div', { class: 'card listen' }, view.web, h('div', { class: 'words' }, h('h1', {}, 'SEEKER'), h('p', {}, 'mathematical music engine')), view.wave.el);
+			view.el = card;
+			document.body.append(card);
+			view.enter();
+
+			const sources = new Map(neededSources(comp).map((id) => [id, makeSource(id, SR)]));
+			const studio = new Studio(SR, { sources, quality: 2 });
+			for (const msg of songMessages(comp, { mix: automix(comp, sources) })) studio.handle(msg);
+			studio.handle({ type: 'play' });
+			const L = new Float32Array(BLOCK * 13);
+			const R = new Float32Array(BLOCK * 13);
+			for (let frame = 0; frame < SECONDS * SR; frame += L.length) {
+				for (let i = 0; i < L.length; i += BLOCK) studio.render(L.subarray(i, i + BLOCK), R.subarray(i, i + BLOCK), BLOCK);
+				const time = (frame + L.length - BLOCK) / SR;
+				heard.wave({ frame, l: L, r: R });
+				heard.tick({ time, beat: (time * audio.bpm) / 60, levels: studio.song.takeLevels(), notes: studio.song.takeNotes() });
+				audio.ctx.currentTime = time;
+				// Two pictures for every report, as on a screen.
+				for (const _ of [0, 1]) view.frame(time * 1000);
+			}
+			// The card is still: it asks to be played.
+			audio.playing = false;
+			view.update();
+			view.center.classList.remove('invite');
+			document.title = 'ready';
+		</script>
+	</body>
+</html>

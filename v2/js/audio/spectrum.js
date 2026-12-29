@@ -1,42 +1,11 @@
 // Averaged power spectra of stereo signals, for the automatic mix and the tests.
 // Plain JavaScript, shared by workers and Node.
 
+import { makeFft } from './fft.js';
+
 const SIZE = 8192;
 const HALF = SIZE / 2;
-const COS = new Float64Array(HALF);
-const SIN = new Float64Array(HALF);
-const WINDOW = new Float32Array(SIZE);
-const REVERSED = new Uint16Array(SIZE);
-for (let i = 0; i < HALF; i++) {
-	COS[i] = Math.cos((2 * Math.PI * i) / SIZE);
-	SIN[i] = -Math.sin((2 * Math.PI * i) / SIZE);
-}
-const BITS = Math.log2(SIZE);
-for (let i = 0; i < SIZE; i++) {
-	WINDOW[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / SIZE);
-	REVERSED[i] = (REVERSED[i >> 1] >> 1) | ((i & 1) << (BITS - 1));
-}
-const re = new Float64Array(SIZE);
-const im = new Float64Array(SIZE);
-
-function transform() {
-	for (let len = 2; len <= SIZE; len <<= 1) {
-		const half = len >> 1;
-		const stride = SIZE / len;
-		for (let i = 0; i < SIZE; i += len) {
-			for (let k = 0, t = 0; k < half; k++, t += stride) {
-				const a = i + k;
-				const b = a + half;
-				const x = re[b] * COS[t] - im[b] * SIN[t];
-				const y = re[b] * SIN[t] + im[b] * COS[t];
-				re[b] = re[a] - x;
-				im[b] = im[a] - y;
-				re[a] += x;
-				im[a] += y;
-			}
-		}
-	}
-}
+const { re, im, window: WINDOW, reversed: REVERSED, transform } = makeFft(SIZE);
 
 // Third-octave bands from 25 Hz to 16 kHz.
 export const BAND_CENTRES = Array.from({ length: 29 }, (_, k) => 1000 * 2 ** ((k - 16) / 3));

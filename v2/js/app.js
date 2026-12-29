@@ -31,15 +31,18 @@ const ENGINE_ROLES = { drums: 'drums', perc: 'perc', rattle: 'rattle', bass: 'ba
 const within = (promise, ms) => Promise.race([promise.catch(() => {}), new Promise((resolve) => setTimeout(resolve, ms))]);
 
 export class App {
-	// `back` says that this is the song this browser had open last.
-	constructor(comp, { back = false } = {}) {
+	// `back` says that this is the song this browser had open last, `listening` that it
+	// opens in the listening view, where nothing but play can be pressed.
+	constructor(comp, { back = false, listening = false } = {}) {
 		this.comp = cleanComposition(comp);
+		this.listening = listening;
 		// What no ✦ may change, and every sound each piece of a kit has had.
 		this.locks = new Locks();
 		this.locks.restore(loadLocks(), back ? this.comp : null);
 		this.trails = new Trails();
-		// Says something in passing; the interface provides it.
+		// Says something in passing, and shows the listening view; the interface provides both.
 		this.say = () => {};
+		this.openListening = () => {};
 		this.selected = this.comp.layers.length ? 0 : -1;
 		this.view = 'pattern';
 		this.history = [];
@@ -289,6 +292,8 @@ export class App {
 	// Keeps the next surprises ready, for the style, the base, and the locks on show.
 	lookAhead() {
 		clearTimeout(this.aheadTimer);
+		// Someone who only listens needs no next song yet.
+		if (this.listening) return;
 		this.ahead = this.ahead.filter((item) => item.style === this.style && item.comp.base === this.base);
 		while (this.ahead.length < AHEAD) this.ahead.push(this.makeAhead());
 		this.ahead = this.ahead.map((item) => this.fit(item));

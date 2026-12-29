@@ -21,6 +21,7 @@ export class AudioEngine {
 		this.bpm = 90;
 		this.position = { beat: 0, time: 0, playing: false };
 		this.playing = false;
+		this.showing = false;
 		// Tables and grain sources the worklet holds or is about to: id → promise.
 		this.sources = new Map();
 	}
@@ -72,9 +73,6 @@ export class AudioEngine {
 			if (this.playing) this.wake();
 		});
 		await ctx.audioWorklet.addModule(WORKLET_URL);
-		this.analyser = ctx.createAnalyser();
-		this.analyser.fftSize = 2048;
-		this.analyser.smoothingTimeConstant = 0.8;
 		this.node = this.makeNode();
 		this.emit('ready');
 		return this;
@@ -85,7 +83,7 @@ export class AudioEngine {
 		node.port.onmessage = (event) => this.receive(event.data);
 		node.onprocessorerror = () => this.recover();
 		node.connect(this.ctx.destination);
-		node.connect(this.analyser);
+		if (this.showing) node.port.postMessage({ type: 'show', on: true });
 		return node;
 	}
 
@@ -116,7 +114,18 @@ export class AudioEngine {
 			this.quality = msg.quality;
 			this.emit('tick', msg);
 			this.emit('meter', msg);
-		} else if (msg.type === 'chunk') this.emit('chunk', msg);
+		} else if (msg.type === 'chunk' || msg.type === 'wave') this.emit(msg.type, msg);
+	}
+
+	// Whether the sound itself is sent here as well ('wave'), to be drawn.
+	show(on) {
+		this.showing = on;
+		this.post({ type: 'show', on });
+	}
+
+	// Seconds between the audio clock and the ear.
+	get latency() {
+		return this.ctx ? (this.ctx.outputLatency || 0) + (this.ctx.baseLatency || 0) : 0;
 	}
 
 	post(msg, transfer) {
@@ -155,8 +164,7 @@ export class AudioEngine {
 	// Beat the listener is hearing now, accounting for output latency.
 	beatNow() {
 		if (!this.ctx || !this.position.playing) return this.position.playing ? this.position.beat : null;
-		const latency = (this.ctx.outputLatency || 0) + (this.ctx.baseLatency || 0);
-		const elapsed = this.ctx.currentTime - this.position.time - latency;
+		const elapsed = this.ctx.currentTime - this.position.time - this.latency;
 		return Math.max(0, this.position.beat + (elapsed * this.bpm) / 60);
 	}
 
