@@ -90,6 +90,7 @@ export class Song {
 		ctx.base = FUNDAMENTAL_HZ;
 		ctx.bpm = tempoBpm(DEFAULT_TEMPO);
 		ctx.beat = 0;
+		ctx.meter = 4;
 		ctx.playing = false;
 		ctx.sources = ctx.sources || new Map();
 		ctx.quality = ctx.quality ?? 2;
@@ -137,7 +138,7 @@ export class Song {
 				this.tempo = msg.tempo;
 				this.ctx.bpm = tempoBpm(msg.tempo, this.ctx.base);
 				this.swing = clamp(msg.swing || 0, 0, 0.75);
-				this.meter = msg.meter || 4;
+				this.meter = this.ctx.meter = msg.meter || 4;
 				this.forget();
 				break;
 			case 'harmony':

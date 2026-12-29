@@ -28,6 +28,7 @@ const NOW = { version: GENERATOR_VERSION, INSTRUMENTS, EFFECTS, generateComposit
 
 // A generator and the parameters it knew. Old ones are fetched when a link needs them.
 async function generator(version) {
+	if (version === 4) return { ...NOW, version, generateComposition: (seed, style, hz) => generateComposition(seed, style, hz, version) };
 	if (version !== 3) return NOW;
 	const [{ generateComposition: generate }, defs] = await Promise.all([import('./gen3/generate.js'), import('./gen3/instruments.js')]);
 	return { version: 3, INSTRUMENTS: defs.INSTRUMENTS, EFFECTS: defs.EFFECTS, generateComposition: generate };

@@ -80,6 +80,7 @@ export class LowEnd {
 		this.decayCoef = 0;
 		this.releaseCoef = 0;
 		this.stopped = false;
+		this.swells = false;
 		this.harmonics = 0.2;
 		this.duck = 1;
 		// Samples until the next kick, counted from the block's first sample.
@@ -147,6 +148,8 @@ export class LowEnd {
 		this.kickHold = Math.round(r.hold * sr);
 		this.kickMul = Math.exp(-1 / (r.decay * sr));
 		this.kickDrive = 1 + r.drive;
+		// Under a kick a slow note has to be there by the time the kick lets go.
+		if (this.swells && this.stage === 1) this.attackCoef = Math.max(this.attackCoef, 1 - Math.exp(-1 / (0.02 * sr)));
 		this.steerFor = -1;
 		this.quiet = false;
 	}
@@ -167,7 +170,8 @@ export class LowEnd {
 		this.sustain = s.sustain;
 		this.harmonics = s.harmonics;
 		this.duck = s.duck;
-		this.attackCoef = 1 - Math.exp(-1 / (0.0025 * sr));
+		this.attackCoef = 1 - Math.exp(-1 / ((s.swell || 0.0025) * sr));
+		this.swells = !!s.swell;
 		this.decayCoef = 1 - Math.exp(-1 / (Math.max(s.decay, 0.02) * sr));
 		this.releaseCoef = 1 - Math.exp(-1 / (Math.max(s.release, 0.012) * sr));
 		this.stage = 1;

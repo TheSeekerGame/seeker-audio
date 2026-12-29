@@ -11,13 +11,14 @@ import { normalizePalette, nearestTempo, isValidTempo, tempoBpm, indexFrequency,
 import { INSTRUMENTS, EFFECTS } from './instruments.js';
 import { newComposition, newLayer, newEffect, cleanPattern, cleanComposition, LAYER_COLORS, MAX_LAYERS, MAX_STEPS, isDrums } from './state.js';
 import { buildChord, chooseProgression, harmonyContext } from './harmony.js';
-import { drumPattern, kickBeats, percPattern, melodyPattern, arpPattern, callPattern, bassPattern, addSlides, chordPattern, dronePattern, texturePattern, rattlePattern, tidePattern, farPattern, glintPattern } from './patterns.js';
-import { STYLES, STYLE_ORDER, ROLE_ENGINES, ROLE_SOUND, STYLE_SOUND, BASS_SOUND, ROLE_EFFECTS, STYLE_EFFECTS, GROUNDS, RATTLE_MODES, RATTLE_SOUND } from './styles.js';
+import { drumPattern, kickBeats, percPattern, melodyPattern, arpPattern, callPattern, bassPattern, addSlides, chordPattern, dronePattern, texturePattern, rattlePattern, tidePattern, farPattern, glintPattern, steppingBass } from './patterns.js';
+import { STYLES, STYLE_ORDER, ROLE_ENGINES, ROLE_SOUND, STYLE_SOUND, BASS_SOUND, ROLE_EFFECTS, STYLE_EFFECTS, GROUNDS, SILKEN, RATTLE_MODES, RATTLE_SOUND } from './styles.js';
 
 export { STYLES, STYLE_ORDER };
 
 // V1's site made versions 1 and 2. Version 3 is kept whole in gen3/, for its links.
-export const GENERATOR_VERSION = 4;
+// Version 5 is version 4 and one more step (see later), so it makes both.
+export const GENERATOR_VERSION = 5;
 
 const round2 = (x) => Math.round(x * 100) / 100;
 
@@ -283,6 +284,21 @@ function setGrounds(comp, rng, style) {
 	Object.assign(comp.form, { bars: 4, tones: tones.slice(), ground: stays });
 }
 
+// What generator 5 does to a song of generator 4, with dice of its own, so that a
+// link of either is made by the same code.
+function later(comp, rng) {
+	const bass = comp.layers.find((l) => l.engine === 'bass');
+	const silken = rng.chance(SILKEN[comp.style] ?? 0.2);
+	if (!bass || !silken) return;
+	for (const param of INSTRUMENTS.bass.params) bass.params[param.id] = drawParam(param, rng, BASS_SOUND.silk[param.id]);
+	bass.params.model = 'silk';
+	if (!rng.chance(0.55)) return;
+	// The bass sings only where nothing else moves the ground.
+	const still = comp.harmony.length > 1 || (comp.form.tones?.length > 1 && !comp.form.ground);
+	bass.pattern = cleanPattern(steppingBass(comp.palette, rng, comp.meter, { still }), false);
+	bass.gate = 0.82;
+}
+
 function shapeSong(comp, rng, style, calm = new Set()) {
 	const plan = rng.weighted(style.plans || PLANS).split(' ');
 	const bars = comp.meter > 6 ? rng.weighted([[8, 2], [4, 3]]) : rng.weighted([[8, 5], [4, 1]]);
@@ -337,7 +353,7 @@ export function pickStyle(rng) {
 	return rng.weighted(STYLE_ORDER.map((id) => [id, STYLES[id].weight]));
 }
 
-export function generateComposition(seed = randomSeed(), styleId = null, base = FUNDAMENTAL_HZ) {
+export function generateComposition(seed = randomSeed(), styleId = null, base = FUNDAMENTAL_HZ, version = GENERATOR_VERSION) {
 	const rng = new Rng(seed);
 	const drawn = pickStyle(rng);
 	const style = STYLES[styleId] || STYLES[drawn];
@@ -352,7 +368,7 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 	comp.meter = style.meters ? rng.weighted(style.meters) : 4;
 	comp.swing = style.swing ? round2(rng.range(style.swing[0], style.swing[1])) : 0;
 	comp.style = style.id;
-	comp.origin = { v: GENERATOR_VERSION, seed: seed >>> 0, style: STYLES[styleId] ? styleId : null, base: comp.base };
+	comp.origin = { v: version, seed: seed >>> 0, style: STYLES[styleId] ? styleId : null, base: comp.base };
 	comp.name = randomName(rng);
 
 	const chord = buildChord(comp.palette, 0, rng.pick([3, 3, 4]), rng);
@@ -428,6 +444,7 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 		feedback: round2(rng.range(0.3, 0.6)),
 		tone: round2(rng.range(0.3, 0.55)),
 	};
+	if (version > 4) later(comp, new Rng((seed ^ 0x5bd1e995) >>> 0));
 	return cleanComposition(comp);
 }
 

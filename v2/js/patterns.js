@@ -11,7 +11,8 @@
 // All of them are whole-number ratios, so everything meets on a beat eventually.
 
 import { MAX_STEPS } from './state.js';
-import { scaleRow, nearestIn, openVoicing } from './harmony.js';
+import { indexValue } from './tuning.js';
+import { scaleRow, nearestIn, openVoicing, intervalComplexity } from './harmony.js';
 
 const vel = (x) => Math.round(Math.min(1, Math.max(0.05, x)) * 100) / 100;
 
@@ -520,6 +521,27 @@ export function bassPattern(h, rng, kind) {
 			return { rate: 2, length: bars * 8, notes };
 		}
 	}
+}
+
+// A pulse on every beat that stays on a note for a bar or two and then moves: two
+// notes above, in turn, and home for as long as both together.
+export function steppingBass(palette, rng, meter, { still = false } = {}) {
+	const bars = meter * 8 <= MAX_STEPS ? 8 : 4;
+	const unit = bars / 4;
+	// Only what the sub can play above the base without folding down, simplest first.
+	const near = palette.map((_, i) => i).filter((i) => i && indexValue(palette, i) < 1.51);
+	const draw = (list) => rng.weighted(list.map((i) => [i, Math.exp(-0.45 * intervalComplexity(palette, 0, i))]));
+	let line = [0, 0, 0, 0];
+	if (!still && near.length) {
+		const a = draw(near);
+		const rest = near.filter((i) => i !== a);
+		const b = rest.length ? draw(rest) : a;
+		const [low, high] = a < b ? [a, b] : [b, a];
+		line = rng.weighted([[[high, low, 0, 0], 4], [[0, 0, low, high], 2], [[0, 0, high, low], 2], [[high, 0, low, 0], 1], [[0, 0, 0, low], 1.5]]);
+	}
+	const notes = [];
+	for (let beat = 0; beat < bars * meter; beat++) notes.push([beat, line[Math.floor(beat / meter / unit)], 1, vel(beat % meter ? 0.84 : 0.88), 1]);
+	return { rate: 1, length: bars * meter, notes };
 }
 
 // Ties some notes into the note that follows, so a gliding bass slides

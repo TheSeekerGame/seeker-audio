@@ -142,20 +142,20 @@ export const INSTRUMENTS = {
 	},
 	bass: {
 		name: 'bass',
-		about: 'twelve basses, every harmonic locked to one sub',
+		about: 'thirteen basses, every harmonic locked to one sub',
 		params: [
-			choice('model', 'model', ['deep', 'twin', 'analog', 'acid', 'square', 'fm', 'reese', 'liquid', 'grit', 'fold', 'pulsar', 'neuro'], 'deep', { main: true }),
+			choice('model', 'model', ['deep', 'twin', 'analog', 'acid', 'square', 'fm', 'reese', 'liquid', 'grit', 'fold', 'pulsar', 'neuro', 'silk'], 'deep', { main: true }),
 			p('character', 'character', 0, 1, 0.4, {
 				main: true,
 				rand: [0.1, 0.75],
-				labels: { deep: 'harmonics', twin: 'drift', analog: 'shape', acid: 'resonance', square: 'pulse', fm: 'harmonic', reese: 'movement', liquid: 'movement', grit: 'grit', fold: 'octave', pulsar: 'vowel', neuro: 'movement' },
+				labels: { deep: 'harmonics', twin: 'drift', analog: 'shape', acid: 'resonance', square: 'pulse', fm: 'harmonic', reese: 'movement', liquid: 'movement', grit: 'grit', fold: 'octave', pulsar: 'vowel', neuro: 'movement', silk: 'glow' },
 			}),
 			p('cutoff', 'brightness', 0, 1, 0.35, { main: true, rand: [0.15, 0.55] }),
 			p('sub', 'sub', 0, 1, 0.8, { main: true, rand: [0.7, 0.95] }),
 			p('top', 'top', 0, 1, 0.5, { main: true, rand: [0.3, 0.7] }),
-			p('envelope', 'pluck', 0, 1, 0.35, { rand: [0.05, 0.75], labels: { fm: 'bite', pulsar: 'talk', neuro: 'sweep' } }),
-			p('drive', 'drive', 0, 1, 0.2, { rand: [0, 0.4], labels: { fm: 'growl', fold: 'fold', neuro: 'fold' } }),
-			p('decay', 'decay', 0.05, 2, 0.4, { curve: 'exp', unit: 's', rand: [0.15, 0.9] }),
+			p('envelope', 'pluck', 0, 1, 0.35, { rand: [0.05, 0.75], labels: { fm: 'bite', pulsar: 'talk', neuro: 'sweep', silk: 'bloom' } }),
+			p('drive', 'drive', 0, 1, 0.2, { rand: [0, 0.4], labels: { fm: 'growl', fold: 'fold', neuro: 'fold', silk: 'drift' } }),
+			p('decay', 'decay', 0.05, 2, 0.4, { curve: 'exp', unit: 's', rand: [0.15, 0.9], labels: { silk: 'swell' } }),
 			p('warmth', 'warmth', 0, 1, 0.3, { rand: [0.1, 0.5] }),
 			p('glide', 'glide', 0, 0.3, 0, { rand: [0, 0] }),
 			// Every note dives down onto its pitch.

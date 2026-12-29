@@ -8,7 +8,7 @@ import { writeFileSync } from 'node:fs';
 import { TRIMS } from '../worklet/dsp/engines/trims.js';
 import { ROW_LOUDNESS, SNARE_LIFT } from '../worklet/dsp/engines/drums.js';
 import { PERC_LOUDNESS } from '../worklet/dsp/engines/perc.js';
-import { BASS_TOP_LOUDNESS, BASS_TOP_LIFT } from '../worklet/dsp/engines/bass.js';
+import { BASS_TOP_LOUDNESS, BASS_TOP_LIFT, BASS_TOP_FIXED } from '../worklet/dsp/engines/bass.js';
 import { drumRows } from '../js/instruments.js';
 import { hitLoudness, bassLoudness, DRUM_STYLES, PERC_KITS, BASS_MODELS } from './measure.mjs';
 
@@ -37,6 +37,7 @@ for (const kit of PERC_KITS) {
 TRIMS.bass = {};
 for (const model of BASS_MODELS) {
 	TRIMS.bass[model] = 1;
+	if (BASS_TOP_FIXED[model]) continue;
 	const now = bassLoudness({ model, top: 0.5 }).top;
 	TRIMS.bass[model] = round(10 ** ((BASS_TOP_LOUDNESS + (BASS_TOP_LIFT[model] || 0) - now) / 20));
 }

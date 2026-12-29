@@ -135,3 +135,23 @@ test('soft rattles and smooth hats have no edge, and each ear hears its own', ()
 	assert.ok(struck.alike > 0.2 && Math.abs(smooth.alike) < 0.12, `${struck.alike} ${smooth.alike}`);
 	assert.ok(Math.abs(struck.loud - smooth.loud) < 5, `${struck.loud} ${smooth.loud}`);
 });
+
+test('the silken bass is a sine in the middle, odd harmonics over it, and no octave', () => {
+	const params = { model: 'silk', character: 0.5, envelope: 0.5, warmth: 0, drive: 0.375, cutoff: 0.35, decay: 0.4, sub: 0.8, top: 0.5 };
+	const comp = song([{ engine: 'bass', role: 'bass', octave: -1, gate: 1, space: 0, pattern: { rate: 1, length: 4, notes: [[0, 0, 4, 0.8, 1]] } }], { base: 48, root: 1, tempo: [1, 4], meter: 4 });
+	Object.assign(comp.layers[0].params, params);
+	const { L, R } = render(comp, 6, { master: false });
+	const part = (from, to, sign) => Float32Array.from({ length: Math.round((to - from) * SR) }, (_, i) => (L[Math.round(from * SR) + i] + sign * R[Math.round(from * SR) + i]) / 2);
+	const beat = 60 / 180;
+	// The third beat of the third bar, and the first.
+	const mid = part(beat * 10, beat * 12, 1);
+	const over = (h) => toneDb(mid, 48 * h) - toneDb(mid, 48);
+	assert.ok(Math.abs(over(3) + 22.4) < 2.5, `third ${over(3)}`);
+	assert.ok(Math.abs(over(5) + 29) < 3, `fifth ${over(5)}`);
+	assert.ok(over(2) < -45 && over(4) < -45, `even ${over(2)} ${over(4)}`);
+	const power = (x) => 10 * Math.log10(x.reduce((s, v) => s + v * v, 0) / x.length);
+	const first = power(part(beat * 12.3, beat * 12.8, -1));
+	const later = power(part(beat * 14.3, beat * 14.8, -1));
+	assert.ok(first > later + 10, `sides ${first} ${later}`);
+	assert.ok(first < power(mid) - 6);
+});

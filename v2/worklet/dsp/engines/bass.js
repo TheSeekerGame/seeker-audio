@@ -17,6 +17,8 @@
 //   fold     a sine folded over itself, opening with the note
 //   pulsar   bursts at vowel frequencies, one per cycle of the note
 //   neuro    a reese through folding, moving notches, and a sweeping band
+//   silk     nothing but odd harmonics, thin and still, over a sine that swells; on
+//            the first beat of a bar a layer that is only in the sides opens
 //
 // Distortion is anti-aliased, and only what is above about 100 Hz leaves here.
 
@@ -35,6 +37,8 @@ const DRIFTED = 0.7;
 export const BASS_TOP_LOUDNESS = -22;
 // Models that stand further forward: the twin saws are half the sound of a deep mix.
 export const BASS_TOP_LIFT = { twin: 4.5, neuro: 2, pulsar: 1 };
+// Set by the ratio of its harmonics to the sub instead, which is what it is about.
+export const BASS_TOP_FIXED = { silk: 0.99 };
 
 // Movements for pulsar and neuro, in beats per swing, repeating over a bar or two.
 const MOVES = [
@@ -59,6 +63,8 @@ function wave(ph) {
 	return SINE[k] + (SINE[k + 1] - SINE[k]) * (x - k);
 }
 
+const dB = (x) => 10 ** (x / 20);
+
 function saw(phase, inc) {
 	return 2 * phase - 1 - polyBlep(phase, inc);
 }
@@ -77,6 +83,9 @@ function coef(fc, sr) {
 	const w = (2 * Math.PI * Math.min(fc, sr * 0.3)) / sr;
 	return w / (1 + w);
 }
+
+// How slowly silk rises, from its decay control: 54 ms where that stands by itself.
+const silkSwell = (decay) => clamp(decay * 0.135, 0.006, 0.2);
 
 class Ladder {
 	constructor() {
@@ -123,6 +132,12 @@ class BassVoice extends Voice {
 		this.count = 0;
 		this.R1 = 4;
 		this.R2 = 8;
+		// Silk: the swell, the brighter start, the side layer opening, the bar's accent.
+		this.swell = 0;
+		this.fresh = 0;
+		this.opening = 0;
+		this.accented = 0;
+		this.odd = new Float64Array(8);
 	}
 
 	level() {
@@ -150,6 +165,15 @@ class BassVoice extends Voice {
 			this.prev = 0;
 			this.count = 0;
 		}
+		if (this.model === 'silk') {
+			this.env.set(0.003, 1, 1, 0.045);
+			this.env.trigger();
+			this.swell = 0;
+			this.fresh = 1;
+			this.opening = 0;
+			this.count = 0;
+			return;
+		}
 		const d = p.decay;
 		const sustain = { deep: 0.8, twin: 0.95, analog: 0.55, acid: 0.8, square: 0.6, fm: 0.55, reese: 0.85, liquid: 0.9, grit: 0.8, fold: 0.6, pulsar: 0.75, neuro: 0.85 }[this.model];
 		this.env.set(0.003, d * 2, lerp(sustain, sustain * 0.45, p.envelope), lerp(0.04, 0.14, clamp(d, 0, 1)));
@@ -164,7 +188,83 @@ class BassVoice extends Voice {
 		this.env.release();
 	}
 
+	// Measured from the subbass of a record its owner loves. A pure sine carries the
+	// note; over it lie only the third, fifth, and seventh harmonics, 22 to 32 dB down,
+	// with no octave at all, and they neither sweep nor wobble. The colour belongs to
+	// the note, except for a gentle fall above 300 Hz. In the sides there is nearly
+	// nothing until the first beat of a bar, when a second set opens there and closes
+	// again. Every harmonic is a polynomial of the sub's own sine, so there is nothing
+	// to alias. An octave higher the notes keep the sub's harmonics: doubled, they
+	// would bring back the even ones.
+	renderSilk(L, R, start, end) {
+		const p = this.engine.params;
+		const { ctx } = this.engine;
+		const { low } = ctx;
+		const { cycles } = low;
+		const { sr, env, odd } = this;
+		const level = this.vel * BASS_TOP_FIXED.silk * p.top;
+		const samplesPerBeat = (60 / (ctx.bpm || 90)) * sr;
+		const from = ctx.playing ? ctx.beat : low.clock / samplesPerBeat;
+		const meter = ctx.meter || 4;
+		const swell = 1 - Math.exp(-1 / (silkSwell(p.decay) * sr));
+		const settle = Math.exp(-1 / (0.045 * sr));
+		const open = 1 - Math.exp(-1 / (0.11 * sr));
+		const sway = 0.12 * p.drive;
+		for (let i = start; i < end; i++) {
+			const bar = ((from + i / samplesPerBeat) / meter) % 1;
+			if (this.count-- <= 0) {
+				this.count = 31;
+				this.tuneSilk(low.freq, p, bar * meter < 0.9 ? 1 : 0, ctx.base || 48);
+			}
+			let u = cycles[i] + sway * wave(bar);
+			u -= Math.floor(u);
+			const s = wave(u);
+			let q = u + 0.25;
+			if (q >= 1) q -= 1;
+			const k = wave(q);
+			const x = s * s;
+			const y = k * k;
+			const two = 2 * s * k;
+			this.swell += (1 - this.swell) * swell;
+			this.fresh *= settle;
+			this.opening += (1 - this.opening) * open;
+			const mid = (1 + 0.8 * this.fresh) * (odd[0] * two + s * (odd[1] * (3 - 4 * x) + odd[2] * (5 + x * (16 * x - 20)) + odd[3] * (7 + x * (-56 + x * (112 - 64 * x)))));
+			const side = odd[4] * two + odd[7] * k * (5 + y * (16 * y - 20)) + 1.1 * this.opening * this.opening * (odd[5] * k * (4 * y - 3) + odd[6] * 2 * two * (1 - 2 * x));
+			const v = env.next() * this.swell * level;
+			L[i] += (mid + side) * v;
+			R[i] += (mid - side) * v;
+		}
+		if (!env.active) this.active = false;
+	}
+
+	// The levels of silk's harmonics: 2, 3, 5, 7 in the middle, 2, 3, 4, 5 in the sides.
+	tuneSilk(f, p, first, base) {
+		// The accent opens over a tenth of a second and closes sooner.
+		this.accented += (first - this.accented) * (1 - Math.exp(-32 / ((first ? 0.09 : 0.05) * this.sr)));
+		const a = this.accented;
+		const corner = 300 * 2 ** ((p.cutoff - 0.35) * 2.5);
+		// What the bass's own high-pass will take away is given back beforehand.
+		const cut = 74 * (0.55 + (0.45 * base) / 48);
+		const give = (n) => {
+			const r = (n * f) / cut;
+			return Math.sqrt((1 - r * r) ** 2 + (r / 0.62) ** 2) / (r * r);
+		};
+		const fall = (n) => give(n) / Math.sqrt(1 + ((n * f) / corner) ** 4);
+		const g = 2 * (Math.min(1, p.character + 0.12 * Math.log2(Math.max(1, this.ratio))) - 0.5);
+		const w = p.envelope > 0.001 ? (2 * p.envelope) ** (2 - 1.4 * a) : 0;
+		const { odd } = this;
+		odd[0] = p.warmth > 0.001 ? dB(-44 + 22 * p.warmth) * give(2) : 0;
+		odd[1] = dB(-22.4 + 9 * g) * fall(3);
+		odd[2] = dB(-28.2 + 14 * g) * fall(5);
+		odd[3] = dB(-31.5 + 17 * g) * fall(7);
+		odd[4] = w * dB(-40 + 23 * a) * give(2);
+		odd[5] = w * dB(-32.5 + 25 * a) * give(3);
+		odd[6] = w * dB(-42 + 14.5 * a);
+		odd[7] = w * dB(-37.5 + 9 * a);
+	}
+
 	render(L, R, start, end) {
+		if (this.model === 'silk') return this.renderSilk(L, R, start, end);
 		const p = this.engine.params;
 		const ctx = this.engine.ctx;
 		const low = ctx.low;
@@ -396,6 +496,8 @@ export class BassEngine extends PolyEngine {
 	// How the low end should play this bass's sub.
 	subShape() {
 		const p = this.params;
+		// Silk's sub is the bare sine, and it swells.
+		if (p.model === 'silk') return { level: p.sub * 0.62, sustain: 1, decay: 1, release: 0.03, harmonics: 0, duck: 1, glide: p.glide, dive: p.dive, swell: silkSwell(p.decay) };
 		const plucked = p.model === 'deep' ? p.envelope : p.envelope * 0.35;
 		return {
 			level: p.sub * 0.62,

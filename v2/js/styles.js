@@ -537,6 +537,7 @@ export const RATTLE_SOUND = {
 
 // Ranges that suit each bass model.
 export const BASS_SOUND = {
+	silk: { character: [0.42, 0.68], cutoff: [0.28, 0.5], envelope: [0.35, 0.62], drive: [0.2, 0.6], warmth: [0, 0.12], decay: [0.25, 0.55], sub: [0.78, 0.92], top: [0.45, 0.6] },
 	twin: { character: [0.25, 0.75], cutoff: [0.12, 0.4], envelope: [0, 0.15], drive: [0, 0.25], top: [0.45, 0.75], warmth: [0, 0.2], decay: [0.6, 1.8] },
 	deep: { character: [0.1, 0.65], cutoff: [0.15, 0.45], envelope: [0, 0.35], top: [0.35, 0.65], drive: [0, 0.35], warmth: [0.15, 0.5], decay: [0.3, 1.2] },
 	analog: { character: [0.1, 0.7], envelope: [0.2, 0.7], top: [0.3, 0.6], drive: [0, 0.3] },
@@ -550,6 +551,9 @@ export const BASS_SOUND = {
 	pulsar: { character: [0, 1], envelope: [0.2, 0.9], cutoff: [0.15, 0.6], drive: [0.05, 0.4], decay: [0.2, 0.9], top: [0.35, 0.65] },
 	neuro: { character: [0.1, 1], cutoff: [0.1, 0.5], envelope: [0.2, 0.8], drive: [0.1, 0.55], decay: [0.3, 1.2], top: [0.4, 0.7] },
 };
+
+// How often a song's bass is the silken one: a bare sine under thin odd harmonics.
+export const SILKEN = { seeker: 0.32, ambient: 0.3, deep: 0.32, techno: 0.2, orbit: 0.25, minimal: 0.32, cinematic: 0.32, chime: 0.35, lofi: 0.32, pulse: 0.22, house: 0.22, dnb: 0.3, neuro: 0.08, breakcore: 0.2 };
 
 // Effects a layer may be given: [effect, probability]. At most two are kept.
 export const ROLE_EFFECTS = {

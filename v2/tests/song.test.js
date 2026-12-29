@@ -101,6 +101,22 @@ test('links from earlier generators still bring back their songs', async () => {
 	}
 });
 
+test('links from generator 4 still bring back their songs', async () => {
+	const shape = (c) => JSON.stringify({ p: c.palette, r: c.root, t: c.tempo, m: c.meter, h: c.harmony, f: c.form, s: c.space, e: c.echo, l: c.layers.map(({ id, ...x }) => x) });
+	for (const [link, hash] of [
+		['g4.0-32.87.3ws0', '43f748361e66'],
+		['g4.0-42.36.z4wv', 'e70308b6565a'],
+		['g4.0-42.3g.d6pt', '17cabff3b4fe'],
+		['g4.0-42.3n.a7pb', '839a24603eae'],
+		['g4.1-42.6f.yglo', 'bab80bcb171b'],
+	]) {
+		const c = await decode(link);
+		assert.ok(!c.outdated, link);
+		assert.equal(createHash('sha1').update(shape(c)).digest('hex').slice(0, 12), hash, link);
+		assert.equal(await encode(c), link);
+	}
+});
+
 test('links from the first SEEKER are recognized and left to it', async () => {
 	for (const link of ['g2.0.3gda.lmse', 'g1.x.abc.0000', 'g2.7.2kq8f0.k3x1.jW10']) await assert.rejects(decode(link), EarlierLink);
 	const old = `j${Buffer.from(JSON.stringify([2, 'old', 0, [1], 2, [15, 8], 0, [0], [55, 50], [2, 35, 45], 85, []])).toString('base64url')}`;
