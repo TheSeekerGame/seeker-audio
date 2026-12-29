@@ -5,6 +5,7 @@
 import { Song, MAX_LAYERS, BLOCK } from './song.js';
 import { Console } from './console.js';
 import { Master } from './master.js';
+import { heardRows } from '../../js/pieces.js';
 
 export { MAX_LAYERS, BLOCK };
 
@@ -115,7 +116,7 @@ export function songMessages(comp, { audible = null, mix = null } = {}) {
 }
 
 export function layerSpec(layer, active) {
-	return { engine: layer.engine, params: layer.params, pattern: layer.pattern, follow: layer.follow, octave: layer.octave, gate: layer.gate, sections: layer.sections, active };
+	return { engine: layer.engine, params: layer.params, pattern: layer.pattern, follow: layer.follow, octave: layer.octave, gate: layer.gate, sections: layer.sections, pieces: layer.pieces, rows: heardRows(layer), active };
 }
 
 export function stripSpec(layer, audible) {

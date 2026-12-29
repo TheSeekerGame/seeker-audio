@@ -6,6 +6,7 @@ import { Top } from './ui/top.js';
 import { Field } from './ui/field.js';
 import { Layers } from './ui/layers.js';
 import { Editor } from './ui/editor.js';
+import { bindLocks } from './ui/lock.js';
 import { h, toast } from './ui/dom.js';
 import { generateComposition } from './generate.js';
 import { decode, payloadFromLocation, EarlierLink } from './share.js';
@@ -111,13 +112,15 @@ function bindKeyboard(app) {
 
 async function boot() {
 	const { comp, from } = await initialSong();
-	const app = new App(comp);
+	const app = new App(comp, { back: from === 'saved' });
+	app.say = toast;
 	const top = new Top(app);
 	const field = new Field(app);
 	const layers = new Layers(app);
 	const editor = new Editor(app);
 	const root = document.getElementById('app');
 	root.replaceChildren(top.el, h('main', { class: 'main' }, field.el, layers.el, editor.el));
+	bindLocks(app);
 	app.notify();
 	bindKeyboard(app);
 

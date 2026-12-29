@@ -1,0 +1,65 @@
+// How loud a single hit is. The tools and tests use it to calibrate the kits, and a
+// worker uses it to bring every piece found by rolling the dice to the level of the one
+// it stands in for.
+
+import { DrumsEngine } from '../../worklet/dsp/engines/drums.js';
+import { PercEngine } from '../../worklet/dsp/engines/perc.js';
+import { LowEnd } from '../../worklet/dsp/lowend.js';
+import { PIECE_VOLUME } from '../pieces.js';
+import { KWeight } from './loudness.js';
+
+const SR = 48000;
+const BLOCK = 128;
+
+// The loudest eighth of a second of one drum hit, K-weighted, in dB. The kick
+// includes its body from the low end.
+export function hitLoudness(engineId, params, row, vel = 0.85, { pieces = null, seconds = 1 } = {}) {
+	const ctx = { palette: [1, 9, 19, 21, 3, 7], root: 2, base: 48, bpm: 90, beat: 0, playing: false, sources: new Map(), quality: 2 };
+	const low = new LowEnd(SR, ctx);
+	ctx.low = low;
+	const engine = engineId === 'drums' ? new DrumsEngine(SR, ctx) : new PercEngine(SR, ctx);
+	engine.setParams(params);
+	if (pieces) engine.setPieces(pieces);
+	if (engineId === 'drums' && row === 0) low.queueKick(0, vel, engine.kickRecipe());
+	engine.noteOn(0, vel, 0, -1, row);
+	const L = new Float32Array(BLOCK);
+	const R = new Float32Array(BLOCK);
+	const kl = new KWeight(SR);
+	const kr = new KWeight(SR);
+	const blocks = [];
+	for (let b = 0; b < (seconds * SR) / BLOCK; b++) {
+		low.render(BLOCK, 1e9);
+		L.fill(0);
+		R.fill(0);
+		engine.process(L, R, 0, BLOCK);
+		let sum = 0;
+		for (let i = 0; i < BLOCK; i++) sum += kl.process(L[i] + low.kick[i]) ** 2 + kr.process(R[i] + low.kick[i]) ** 2;
+		blocks.push(sum / BLOCK);
+	}
+	const span = Math.round((SR * 0.125) / BLOCK);
+	let best = 0;
+	for (let b = 0; b + span < blocks.length; b++) {
+		let s = 0;
+		for (let k = 0; k < span; k++) s += blocks[b + k];
+		best = Math.max(best, s / span);
+	}
+	return 10 * Math.log10(best + 1e-12);
+}
+
+// The gain that makes a piece as loud as what the kit has in its row. Kicks are made to
+// one level already. Smooth hats have a level of their own, so they are weighed as struck.
+export function weighPiece(params, row, piece) {
+	if (row === 0) return 0;
+	const plain = { ...params, smooth: 0 };
+	const quick = { seconds: 0.5 };
+	const target = hitLoudness('drums', plain, row, 0.85, quick);
+	let trim = 1.5;
+	// The drum bus is not linear, so the gain is found by trying.
+	for (let k = 0; k < 5; k++) {
+		const now = hitLoudness('drums', plain, row, 0.85, { ...quick, pieces: { [row]: { ...piece, trim, volume: PIECE_VOLUME.default, hold: null } } });
+		const step = 10 ** ((target - now) / 20);
+		trim = Math.min(16, Math.max(0.05, trim * step));
+		if (Math.abs(target - now) < 0.2) break;
+	}
+	return Math.round(trim * 100) / 100;
+}

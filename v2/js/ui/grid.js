@@ -1,14 +1,20 @@
 // The pattern grid. Columns are steps, rows are palette pitches (labeled with
 // their ratio) or drum voices. Click to add a note and drag to lengthen it;
 // click a note to remove it. Shift-click changes loudness, Alt-click changes
-// how often it plays.
+// how often it plays. A drum kit has the controls of its pieces (pieces.js) in place
+// of the labels.
 
 import { h } from './dom.js';
 import { indexRatio, ratioLabel, splitIndex, indexFrequency } from '../tuning.js';
 import { LAYER_COLORS, isDrums } from '../state.js';
 import { DRUM_ROWS, rowNames } from '../instruments.js';
+import { rack } from './pieces.js';
+import { lockable } from './lock.js';
 
 const GUTTER = 70;
+// With room for them, the pieces' buttons stand beside their names.
+const RACK = 182;
+const RACK_NEEDS = 540;
 const HEADER = 18;
 const VELOCITIES = [0.4, 0.65, 0.9];
 const CHANCES = [1, 0.75, 0.5, 0.25];
@@ -21,6 +27,7 @@ export class Grid {
 		this.el = h('div', { class: 'grid-wrap' }, this.canvas, this.playhead);
 		this.views = new Map();
 		this.key = '';
+		this.rack = null;
 		this.drag = null;
 		this.bind();
 		new ResizeObserver(() => this.draw(true)).observe(this.el);
@@ -49,8 +56,9 @@ export class Grid {
 		const rows = drums ? DRUM_ROWS.length : Math.max(7, Math.min(3 * n + 1, Math.floor((height - HEADER) / 19)));
 		const low = drums ? 0 : this.lowRow(layer, rows);
 		const rowH = (height - HEADER) / rows;
-		const colW = (width - GUTTER) / layer.pattern.length;
-		return { width, height, drums, rows, low, rowH, colW, n };
+		const gutter = this.rack && width >= RACK_NEEDS ? RACK : GUTTER;
+		const colW = (width - gutter) / layer.pattern.length;
+		return { width, height, drums, rows, low, rowH, colW, n, gutter };
 	}
 
 	// Lowest visible row: remembered per layer, initially framing the notes.
@@ -77,6 +85,7 @@ export class Grid {
 		this.wake();
 		const layer = this.layer;
 		if (!layer || !this.el.isConnected) return;
+		this.drawRack(layer);
 		const rect = this.el.getBoundingClientRect();
 		const comp = this.app.comp;
 		const key = JSON.stringify([layer.id, layer.pattern, layer.octave, layer.color, comp.palette, comp.root, comp.base, comp.meter, this.views.get(layer.id), rect.width, rect.height, layer.engine, layer.params.style, layer.params.kit]);
@@ -90,6 +99,12 @@ export class Grid {
 		g2.clearRect(0, 0, rect.width, rect.height);
 		const g = this.geometry();
 		this.geo = g;
+		const { gutter } = g;
+		if (this.rack) {
+			this.rack.style.width = `${gutter - 6}px`;
+			this.rack.style.top = `${HEADER}px`;
+			this.rack.classList.toggle('wide', gutter === RACK);
+		}
 		const pattern = layer.pattern;
 		const color = LAYER_COLORS[layer.color] || '#fff';
 		const rate = pattern.rate;
@@ -97,7 +112,7 @@ export class Grid {
 		// Beat shading and bar lines.
 		for (let s = 0; s < pattern.length; s++) {
 			const beat = Math.floor(s / rate);
-			const x = GUTTER + s * g.colW;
+			const x = gutter + s * g.colW;
 			g2.fillStyle = beat % 2 === 0 ? '#0a0a0c' : '#060607';
 			g2.fillRect(x, HEADER, g.colW, g.height - HEADER);
 			const beatPos = s / rate;
@@ -120,10 +135,10 @@ export class Grid {
 		for (let i = 0; i < g.rows; i++) {
 			const row = g.low + i;
 			const y = this.rowToY(g, row);
-			let label;
+			let label = '';
 			let strong = false;
 			if (g.drums) {
-				label = rowNames(layer.engine, layer.params)[row];
+				if (!this.rack) label = rowNames(layer.engine, layer.params)[row];
 			} else {
 				const index = row + layer.octave * g.n;
 				const { degree } = splitIndex(g.n, index);
@@ -132,16 +147,16 @@ export class Grid {
 				label = strong ? `1 · ${Math.round(indexFrequency(comp.palette, index, comp.root, comp.base))}` : ratioLabel([num, den]);
 			}
 			g2.fillStyle = strong ? '#1d1d22' : '#0e0e11';
-			g2.fillRect(GUTTER, y + g.rowH - 1, g.width - GUTTER, 1);
+			g2.fillRect(gutter, y + g.rowH - 1, g.width - gutter, 1);
 			g2.fillStyle = strong ? '#ececef' : '#6f6f79';
 			g2.textAlign = 'right';
-			g2.fillText(label, GUTTER - 10, y + g.rowH / 2);
+			if (label) g2.fillText(label, gutter - 10, y + g.rowH / 2);
 		}
 
 		// Notes.
 		for (const [step, row, len, vel, chance] of pattern.notes) {
 			if (row < g.low || row >= g.low + g.rows) continue;
-			const x = GUTTER + step * g.colW + 1.5;
+			const x = gutter + step * g.colW + 1.5;
 			const y = this.rowToY(g, row) + 2;
 			const w = Math.min(len, pattern.length - step) * g.colW - 3;
 			const hgt = g.rowH - 4;
@@ -162,8 +177,24 @@ export class Grid {
 		const above = pattern.notes.some((x) => x[1] >= g.low + g.rows);
 		const below = pattern.notes.some((x) => x[1] < g.low);
 		g2.fillStyle = color;
-		if (above) g2.fillRect(GUTTER, HEADER, g.width - GUTTER, 2);
-		if (below) g2.fillRect(GUTTER, g.height - 2, g.width - GUTTER, 2);
+		if (above) g2.fillRect(gutter, HEADER, g.width - gutter, 2);
+		if (below) g2.fillRect(gutter, g.height - 2, g.width - gutter, 2);
+	}
+
+	// The names and buttons of a kit's pieces, one line for each row.
+	drawRack(layer) {
+		const id = layer.engine === 'drums' ? layer.id : null;
+		if (id !== this.racked) {
+			this.racked = id;
+			this.rack?.remove();
+			this.rack = id ? rack(this.app, layer) : null;
+			if (this.rack) this.el.append(this.rack);
+			this.key = '';
+		} else this.rack?.refresh();
+		if (this.lockedTo !== layer.id) {
+			this.lockedTo = layer.id;
+			lockable(this.app, this.el, 'notes', layer, { mouse: true });
+		}
 	}
 
 	hit(event) {
@@ -173,9 +204,9 @@ export class Grid {
 		const x = event.clientX - rect.left;
 		const y = event.clientY - rect.top;
 		if (y < HEADER) return null;
-		const step = Math.floor((x - GUTTER) / g.colW);
+		const step = Math.floor((x - g.gutter) / g.colW);
 		const row = g.low + (g.rows - 1 - Math.floor((y - HEADER) / g.rowH));
-		return { x, y, step, row, gutter: x < GUTTER };
+		return { x, y, step, row, gutter: x < g.gutter };
 	}
 
 	audition(row) {
@@ -188,6 +219,8 @@ export class Grid {
 	bind() {
 		const canvas = this.canvas;
 		canvas.addEventListener('pointerdown', (event) => {
+			// The right button is for locks.
+			if (event.button !== 0 || (event.ctrlKey && event.pointerType === 'mouse')) return;
 			const layer = this.layer;
 			const hit = this.hit(event);
 			if (!layer || !hit) return;
@@ -286,7 +319,7 @@ export class Grid {
 		const pattern = layer.pattern;
 		const pos = (beat * pattern.rate) % pattern.length;
 		this.playhead.style.opacity = '1';
-		this.playhead.style.transform = `translateX(${GUTTER + pos * g.colW}px)`;
+		this.playhead.style.transform = `translateX(${g.gutter + pos * g.colW}px)`;
 	}
 }
 

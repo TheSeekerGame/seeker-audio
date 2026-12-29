@@ -172,6 +172,11 @@ export class Mixer {
 		return this.sources.get(key);
 	}
 
+	// The gain that brings a piece of a drum kit to the level of the one it replaces.
+	weigh(params, row, piece) {
+		return this.tables.run({ job: 'weigh', params: { ...params }, row, piece: { ...piece } }, URGENT);
+	}
+
 	stems(comp, options, onProgress) {
 		return this.pool.run({ job: 'stems', comp: JSON.parse(JSON.stringify(comp)), options }, URGENT, onProgress);
 	}

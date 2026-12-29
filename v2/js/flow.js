@@ -15,6 +15,7 @@ export class Flow {
 		this.hasPlayed = false;
 		this.surprises = 0;
 		this.hasShared = !!prefs().shared;
+		this.touch = matchMedia('(pointer: coarse)').matches;
 		// Seconds of playback since the song last changed.
 		this.listened = 0;
 		this.shown = null;
@@ -61,6 +62,8 @@ export class Flow {
 			case 'play':
 				return 'press play to listen';
 			case 'surprise':
+				// Now and then, until it has been tried: that one can keep what is good about a song.
+				if (this.surprises > 2 && this.surprises % 3 === 0 && !this.app.locks.tried) return this.touch ? 'hold down what you like to lock it' : 'right-click what you like to lock it';
 				return this.surprises ? 'not quite? ✦ surprise again' : '✦ surprise makes a new song';
 			case 'share':
 				return 'like this one? share it';

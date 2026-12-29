@@ -7,8 +7,8 @@ import { h, iconEl, svg, ICONS, popover, closePopover, modal, toast } from './do
 import { BASES, temposFor, tempoIndex, tempoLabel, rootHz, ROOT_OCTAVES, indexRatio, ratioLabel, nearestStep } from '../tuning.js';
 import { MOODS } from '../moods.js';
 import { changePalette, moodFor, MAX_BARS, MAX_SECTIONS, METERS, SECTION_TONES } from '../state.js';
-import { STYLES, STYLE_ORDER, generateHarmony } from '../generate.js';
-import { Rng } from '../rng.js';
+import { STYLES, STYLE_ORDER } from '../generate.js';
+import { lockable, openLocks } from './lock.js';
 import { encode, encodeStored, decode, songUrl, xIntentUrl } from '../share.js';
 import { library, saveToLibrary, removeFromLibrary } from '../storage.js';
 import { openPaletteEditor } from './palette.js';
@@ -63,15 +63,22 @@ export class Top {
 		this.root = this.makeRoot();
 		this.mood = h('button', { class: 'btn select', title: 'mood: which harmonics the song uses', onclick: () => this.openMood() });
 		this.harmony = h('div', { class: 'harmony', title: 'harmony: each bar shifts the following layers along the palette' });
-		this.surprise = h('button', { class: 'btn primary surprise', title: 'a whole new song', onclick: () => app.surprise() }, '✦ surprise');
+		lockable(app, this.tempo, 'tempo');
+		lockable(app, this.root, 'root');
+		lockable(app, this.mood, 'mood');
+		lockable(app, this.harmony, 'harmony');
+		lockable(app, this.form, 'form');
+		this.surprise = h('button', { class: 'btn primary surprise', title: 'a whole new song — right-click anything to lock it, and it stays', onclick: () => app.surprise() }, '✦ surprise');
 		this.style = h('button', { class: 'btn select style', title: 'style for surprises', onclick: () => this.openStyle() });
+		// Only there while something is locked.
+		this.locks = h('button', { class: 'btn locks', onclick: () => openLocks(app, this.locks) });
 		this.undo = h('button', { class: 'btn icon', title: 'undo (⌘Z)', 'aria-label': 'undo', onclick: () => app.undo() }, iconEl('undo'));
 		this.redo = h('button', { class: 'btn icon', title: 'redo (⇧⌘Z)', 'aria-label': 'redo', onclick: () => app.redo() }, iconEl('redo'));
 		this.rec = h('button', { class: 'btn rec', title: 'record what you hear to a WAV file', onclick: () => this.toggleRecord() }, iconEl('rec'), h('span', { class: 'wide' }, 'rec'));
 		this.share = h('button', { class: 'btn share', title: 'share a link to this song', onclick: () => this.openShare() }, iconEl('share'), h('span', {}, 'share'));
 		// The next step on the main path, said in a few words (shown in the phone dock).
 		this.caption = h('div', { class: 'hero-caption', 'aria-live': 'polite' });
-		this.hero = h('div', { class: 'hero' }, this.play, this.surprise, this.style, this.share, this.caption);
+		this.hero = h('div', { class: 'hero' }, this.play, this.surprise, this.locks, this.style, this.share, this.caption);
 		this.menu = h('button', { class: 'btn icon', title: 'songs and help', 'aria-label': 'menu', onclick: () => this.openMenu() }, iconEl('menu'));
 		this.meter = h('div', { class: 'out-meter', title: 'output level' }, h('i'), h('i'));
 		this.el = h(
@@ -114,6 +121,14 @@ export class Top {
 		this.mood.querySelector('svg').classList.add('caret');
 		this.style.replaceChildren(h('span', {}, this.app.style ? STYLES[this.app.style].name : 'any style'), svg(ICONS.caret));
 		this.style.querySelector('svg').classList.add('caret');
+		const locked = this.app.locks.list(comp).length;
+		if (locked !== this.locked) {
+			this.locked = locked;
+			this.locks.hidden = !locked;
+			this.locks.replaceChildren(iconEl('lock'), String(locked));
+			this.locks.title = `${locked} locked: no ✦ changes ${locked === 1 ? 'it' : 'them'} — open to unlock`;
+			this.locks.setAttribute('aria-label', `${locked} locked`);
+		}
 		this.undo.disabled = !this.app.history.length;
 		this.redo.disabled = !this.app.future.length;
 		const { step, caption } = this.app.flow;
@@ -151,6 +166,8 @@ export class Top {
 		let startY = null;
 		let moved = false;
 		value.addEventListener('pointerdown', (event) => {
+			// The right button is for locks.
+			if (event.button !== 0) return;
 			startY = event.clientY;
 			moved = false;
 			value.setPointerCapture(event.pointerId);
@@ -165,9 +182,10 @@ export class Top {
 			}
 		});
 		value.addEventListener('pointerup', () => {
-			if (!moved) this.openTempo(el);
+			if (startY !== null && !moved) this.openTempo(el);
 			startY = null;
 		});
+		value.addEventListener('pointercancel', () => (startY = null));
 		el.setText = (tempo, base) => {
 			value.replaceChildren(tempoLabel(tempo, base), h('small', {}, 'bpm'));
 		};
@@ -291,7 +309,7 @@ export class Top {
 			...this.cells,
 			mini('−', 'one bar fewer', () => app.change((c) => c.harmony.length > 1 && c.harmony.pop()), comp.harmony.length <= 1),
 			mini('+', 'one bar more', () => app.change((c) => c.harmony.length < MAX_BARS && c.harmony.push(0)), comp.harmony.length >= MAX_BARS),
-			mini('✦', 'new harmony', () => app.change((c) => (c.harmony = generateHarmony(c, new Rng())))),
+			mini('✦', 'new harmony', () => app.newHarmony()),
 		);
 	}
 
@@ -390,12 +408,12 @@ export class Top {
 			);
 		};
 		draw();
-		return h('div', { class: 'form-row' }, h('div', {}, 'moves to', h('small', {}, 'the note each section stands on, in Hz, taken in turn; everything moves with it')), seg);
+		return h('div', { class: 'form-row' }, h('div', { class: 'form-label' }, 'moves to', h('small', {}, 'the note each section stands on, in Hz, taken in turn; everything moves with it')), seg);
 	}
 
 	openForm() {
 		const app = this.app;
-		const pick = (label, about, options, value, set) => {
+		const pick = (id, label, about, options, value, set) => {
 			const buttons = options.map(([v, text]) =>
 				h(
 					'button',
@@ -409,17 +427,17 @@ export class Top {
 					text,
 				),
 			);
-			return h('div', { class: 'form-row' }, h('div', {}, label, h('small', {}, about)), h('div', { class: 'seg' }, ...buttons));
+			return lockable(app, h('div', { class: 'form-row' }, h('div', { class: 'form-label' }, label, h('small', {}, about)), h('div', { class: 'seg' }, ...buttons)), id);
 		};
 		const { form, meter } = app.comp;
 		popover(this.form, [
 			h('div', { class: 'heading' }, 'form — how the song unfolds'),
-			pick('sections', 'one simply loops; with more, choose who plays in each with the dots on every layer', Array.from({ length: MAX_SECTIONS }, (_, i) => [i + 1, String(i + 1)]), form.count, (c, v) => (c.form.count = v)),
-			pick('bars in a section', '', [4, 8, 16].map((n) => [n, String(n)]), form.bars, (c, v) => (c.form.bars = v)),
-			this.stepsRow(),
-			pick('kick and sub', 'while the rest moves', [[true, 'stay'], [false, 'move']], form.ground, (c, v) => (c.form.ground = v)),
-			pick('turns', 'the kick steps aside before a new section', [[true, 'on'], [false, 'off']], form.fills, (c, v) => (c.form.fills = v)),
-			pick('beats in a bar', 'harmony and sections count in these; every layer keeps its own loop', METERS.map((n) => [n, String(n)]), meter, (c, v) => (c.meter = v)),
+			pick('form.count', 'sections', 'one simply loops; with more, choose who plays in each with the dots on every layer', Array.from({ length: MAX_SECTIONS }, (_, i) => [i + 1, String(i + 1)]), form.count, (c, v) => (c.form.count = v)),
+			pick('form.bars', 'bars in a section', '', [4, 8, 16].map((n) => [n, String(n)]), form.bars, (c, v) => (c.form.bars = v)),
+			lockable(app, this.stepsRow(), 'form.tones'),
+			pick('form.ground', 'kick and sub', 'while the rest moves', [[true, 'stay'], [false, 'move']], form.ground, (c, v) => (c.form.ground = v)),
+			pick('form.fills', 'turns', 'the kick steps aside before a new section', [[true, 'on'], [false, 'off']], form.fills, (c, v) => (c.form.fills = v)),
+			pick('meter', 'beats in a bar', 'harmony and sections count in these; every layer keeps its own loop', METERS.map((n) => [n, String(n)]), meter, (c, v) => (c.meter = v)),
 		]);
 	}
 
@@ -680,6 +698,7 @@ export function openShortcuts() {
 		row('q w e r t y u i o p', 'play notes, two octaves up'),
 		row('⌘Z  /  ⇧⌘Z', 'undo / redo'),
 		row('1 – 8', 'select a layer'),
+		row('right click / long press', 'lock it: no ✦ changes it'),
 		h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => close() }, 'close')),
 	]));
 }

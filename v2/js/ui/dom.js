@@ -55,6 +55,8 @@ export const ICONS = {
 	copy: icon('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
 	download: icon('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>'),
 	x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.37 5.77zm-1.08 16.18h1.7L7.4 4.73H5.58z"/></svg>',
+	lock: icon('<rect x="5.5" y="11" width="13" height="9" rx="2.2" fill="currentColor"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>'),
+	unlock: icon('<rect x="5.5" y="11" width="13" height="9" rx="2.2"/><path d="M8.5 11V7.5a3.5 3.5 0 0 1 6.8-1.2"/>'),
 	dice: icon('<path d="M12 2.5 14 9.5 21.5 12 14 14.5 12 21.5 10 14.5 2.5 12 10 9.5z"/>'),
 	clear: icon('<path d="M5 19h14"/><path d="m8 15 8-8M8 7l8 8" opacity=".7"/>'),
 	tune: icon('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="3.5" r="1.4" fill="currentColor"/><circle cx="19.4" cy="16" r="1.4" fill="currentColor"/><circle cx="6.5" cy="18.5" r="1.4" fill="currentColor"/>'),

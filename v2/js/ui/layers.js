@@ -2,6 +2,8 @@
 // re-roll. Selecting a row opens it in the editor.
 
 import { h, iconEl, popover, closePopover } from './dom.js';
+import { lockable } from './lock.js';
+import { hasSolo } from '../pieces.js';
 import { LAYER_COLORS, ROLES, MAX_LAYERS } from '../state.js';
 import { INSTRUMENTS } from '../instruments.js';
 
@@ -41,8 +43,10 @@ export class Layers {
 
 	render() {
 		const { comp, selected, view } = this.app;
-		const audibleSolo = comp.layers.some((l) => l.solo);
-		const key = JSON.stringify([comp.layers.map((l) => [l.id, l.engine, l.role, l.color, l.mute, l.solo, l.sections]), selected, view, comp.form.count]);
+		// One piece of a kit alone is as good as its layer alone.
+		const alone = comp.layers.map((l) => l.solo || hasSolo(l));
+		const audibleSolo = alone.includes(true);
+		const key = JSON.stringify([comp.layers.map((l, i) => [l.id, l.engine, l.role, l.color, l.mute, l.solo, alone[i], l.sections]), selected, view, comp.form.count]);
 		this.addButton.disabled = comp.layers.length >= MAX_LAYERS;
 		this.mixButton.classList.toggle('on', view === 'mix');
 		this.count.textContent = `${comp.layers.length}/${MAX_LAYERS}`;
@@ -50,7 +54,7 @@ export class Layers {
 		if (key === this.key) return;
 		this.key = key;
 		this.rows = comp.layers.map((layer, index) => {
-			const silent = audibleSolo ? !layer.solo : layer.mute;
+			const silent = audibleSolo ? !alone[index] : layer.mute;
 			const meter = h('i');
 			const toggle = (label, prop, title) =>
 				h(
@@ -102,8 +106,7 @@ export class Layers {
 							onclick: (event) => {
 								event.stopPropagation();
 								this.app.select(index);
-								this.app.newSound(index);
-								this.app.newPattern(index);
+								this.app.newLayerIdea(index);
 							},
 						},
 						'✦',
@@ -111,7 +114,7 @@ export class Layers {
 				),
 			);
 			row.meter = meter;
-			return row;
+			return lockable(this.app, row, ['layer', 'sound', 'notes', 'fx', ...(comp.form.count > 1 ? ['sections'] : [])], layer);
 		});
 		this.list.replaceChildren(...this.rows);
 		this.showSection(this.app.section ?? -1);

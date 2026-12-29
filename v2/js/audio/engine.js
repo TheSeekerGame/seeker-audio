@@ -237,6 +237,7 @@ export class AudioEngine {
 				rebuilt = true;
 			} else {
 				if (json(before.params) !== json(layer.params)) list.push({ type: 'params', index: i, params: layer.params });
+				if (json(before.pieces) !== json(layer.pieces)) list.push({ type: 'pieces', index: i, pieces: layer.pieces, rows: spec.rows });
 				if (json(before.pattern) !== json(layer.pattern)) list.push({ type: 'pattern', index: i, pattern: layer.pattern });
 				if (['follow', 'octave', 'gate', 'sections'].some((k) => before[k] !== layer[k]) || were[i] !== audible[i]) {
 					const { follow, octave, gate, sections, active } = spec;

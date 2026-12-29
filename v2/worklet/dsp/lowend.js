@@ -68,6 +68,8 @@ export class LowEnd {
 		this.kickMul = 0;
 		this.kickDrive = 1;
 		this.kickNorm = 1;
+		// The kick's fader, for its wave and for the room others make for it alike.
+		this.kickGain = 1;
 		this.kickOwn = 48;
 		// Sub amplitude.
 		this.gate = 0;
@@ -148,6 +150,7 @@ export class LowEnd {
 		this.kickHold = Math.round(r.hold * sr);
 		this.kickMul = Math.exp(-1 / (r.decay * sr));
 		this.kickDrive = 1 + r.drive;
+		this.kickGain = r.gain ?? 1;
 		// Under a kick a slow note has to be there by the time the kick lets go.
 		if (this.swells && this.stage === 1) this.attackCoef = Math.max(this.attackCoef, 1 - Math.exp(-1 / (0.02 * sr)));
 		this.steerFor = -1;
@@ -285,7 +288,7 @@ export class LowEnd {
 			let ky = 0;
 			if (ka > 1e-5) {
 				const d = this.kickDrive;
-				ky = (softClip(s * ka * d * 1.25) / softClip(d * 1.25)) * 0.98;
+				ky = (softClip(s * ka * d * 1.25) / softClip(d * 1.25)) * 0.98 * this.kickGain;
 			}
 			let sy = 0;
 			if (sa > 1e-6) {
@@ -300,8 +303,8 @@ export class LowEnd {
 			}
 			kick[i] = ky;
 			sub[i] = sy;
-			wave[i] = ka > 1e-5 ? Math.min(1, Math.abs(s) * ka * 1.12) : 0;
-			kickEnvelope[i] = ka > 1e-5 ? Math.min(1, ka) : 0;
+			wave[i] = ka > 1e-5 ? Math.min(1, Math.abs(s) * ka * 1.12 * this.kickGain) : 0;
+			kickEnvelope[i] = ka > 1e-5 ? Math.min(1, ka * this.kickGain) : 0;
 			subLevel[i] = this.stopped ? 0 : this.subAmp;
 		}
 		// Notes whose cycles have been counted keep the count small enough to stay exact.

@@ -18,6 +18,7 @@ import {
 } from './tuning.js';
 import { MOODS, DEFAULT_MOOD, moodById } from './moods.js';
 import { INSTRUMENTS, EFFECTS, instrumentDefaults, effectDefaults, snapParam, DRUM_ROWS } from './instruments.js';
+import { cleanPieces, hasSolo } from './pieces.js';
 
 export const VERSION = 2;
 export const MAX_LAYERS = 8;
@@ -164,6 +165,8 @@ function cleanLayer(raw, index) {
 		if (!EFFECTS[f?.type] || fx.length >= MAX_FX) continue;
 		fx.push({ type: f.type, on: f.on !== false, params: cleanParams(EFFECTS[f.type].params, f.params) });
 	}
+	// Only there when a piece of the kit is not the kit's own.
+	const pieces = engine === 'drums' ? cleanPieces(raw?.pieces) : undefined;
 	return {
 		id: typeof raw?.id === 'string' ? raw.id : newId(),
 		role,
@@ -183,6 +186,7 @@ function cleanLayer(raw, index) {
 		mute: !!raw?.mute,
 		solo: !!raw?.solo,
 		fx,
+		...(pieces ? { pieces } : {}),
 	};
 }
 
@@ -262,27 +266,31 @@ export function moodFor(palette) {
 	return MOODS.find((m) => samePalette(normalizePalette(m.harmonics), palette)) || null;
 }
 
+// Moves a layer's notes and shifts to the nearest pitches of another palette.
+export function moveLayer(layer, from, to) {
+	if (isDrums(layer) || samePalette(from, to)) return layer;
+	const seen = new Set();
+	layer.pattern.notes = layer.pattern.notes
+		.map((n) => [n[0], remapIndex(from, to, n[1]), n[2], n[3], n[4]])
+		.filter((n) => {
+			const key = `${n[0]}:${n[1]}`;
+			if (seen.has(key)) return false;
+			seen.add(key);
+			return true;
+		});
+	for (const fx of layer.fx) {
+		if (fx.type === 'shifter') fx.params.shift = Math.max(-12, Math.min(12, remapIndex(from, to, fx.params.shift)));
+	}
+	return layer;
+}
+
 // Moves every pitched note, harmony step, and shift to the nearest pitch of
 // the new palette, so the music keeps its shape.
 export function changePalette(comp, harmonics) {
 	const from = comp.palette;
 	const to = normalizePalette(harmonics);
 	if (samePalette(from, to)) return comp;
-	for (const layer of comp.layers) {
-		if (isDrums(layer)) continue;
-		const seen = new Set();
-		layer.pattern.notes = layer.pattern.notes
-			.map((n) => [n[0], remapIndex(from, to, n[1]), n[2], n[3], n[4]])
-			.filter((n) => {
-				const key = `${n[0]}:${n[1]}`;
-				if (seen.has(key)) return false;
-				seen.add(key);
-				return true;
-			});
-		for (const fx of layer.fx) {
-			if (fx.type === 'shifter') fx.params.shift = Math.max(-12, Math.min(12, remapIndex(from, to, fx.params.shift)));
-		}
-	}
+	for (const layer of comp.layers) moveLayer(layer, from, to);
 	comp.harmony = comp.harmony.map((s) => remapIndex(from, to, s));
 	comp.palette = to;
 	comp.mood = moodFor(to)?.id || null;
@@ -304,10 +312,12 @@ export function newEffect(type) {
 	return { type, on: true, params: effectDefaults(type) };
 }
 
-// Layers that should currently be heard, honoring mute and solo.
+// Layers that should currently be heard, honoring mute and solo. One piece of a kit
+// alone is its layer alone, too.
 export function audibleLayers(comp) {
-	const solo = comp.layers.some((l) => l.solo);
-	return comp.layers.map((l) => (solo ? l.solo : !l.mute));
+	const alone = comp.layers.map((l) => l.solo || hasSolo(l));
+	const solo = alone.includes(true);
+	return comp.layers.map((l, i) => (solo ? alone[i] : !l.mute));
 }
 
 export function clone(value) {

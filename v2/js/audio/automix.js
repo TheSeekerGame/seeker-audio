@@ -19,6 +19,7 @@ import { WIDEST } from '../../worklet/dsp/master.js';
 import { GatedLoudness, gated } from './loudness.js';
 import { Spectrum, BAND_CENTRES, REGIONS, regionPowers } from './spectrum.js';
 import { tempoBpm } from '../tuning.js';
+import { plainPieces } from '../pieces.js';
 
 export const MIX_SR = 48000;
 const REFERENCE_VOLUME = 0.75;
@@ -102,7 +103,7 @@ const round = (x, k = 1000) => Math.round(x * k) / k;
 // What a mix depends on. Two songs with the same key have the same mix.
 export function mixKey(comp) {
 	const { palette, root, base, tempo, meter, swing, harmony, form, style, space, echo } = comp;
-	return JSON.stringify([palette, root, base, tempo, meter, swing, harmony, form, style, space, echo, comp.layers.map((l) => [l.engine, l.role, l.params, l.pattern, l.follow, l.octave, l.gate, l.pan, l.space, l.echo, l.sidechain, l.sections, l.fx])]);
+	return JSON.stringify([palette, root, base, tempo, meter, swing, harmony, form, style, space, echo, comp.layers.map((l) => [l.engine, l.role, l.params, l.pattern, l.follow, l.octave, l.gate, l.pan, l.space, l.echo, l.sidechain, l.sections, l.fx, plainPieces(l)])]);
 }
 
 // A mix before anything is measured: what is already known about each layer (by
@@ -128,7 +129,7 @@ function play(comp, sources, mix, heard) {
 	// What stays out of the first section is listened to as if it played there.
 	const early = (l) => (PATIENT.has(l.engine) || comp.space.far > 0) && l.sections !== -1 && !(l.sections & 1);
 	// The tide is what happens to the mix, not a part of it.
-	const level = { ...comp, space: { ...comp.space, tide: 0 }, layers: comp.layers.map((l) => ({ ...l, volume: REFERENCE_VOLUME, ...(early(l) ? { sections: -1 } : {}) })) };
+	const level = { ...comp, space: { ...comp.space, tide: 0 }, layers: comp.layers.map((l) => ({ ...l, volume: REFERENCE_VOLUME, pieces: plainPieces(l), ...(early(l) ? { sections: -1 } : {}) })) };
 	for (const msg of songMessages(level, { mix })) studio.handle(msg);
 	studio.bypassMaster = true;
 	studio.console.tapWhole = true;

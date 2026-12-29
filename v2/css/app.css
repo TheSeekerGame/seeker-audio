@@ -20,6 +20,7 @@
 	--gap: 12px;
 	--font: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 	--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+	--padlock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='4' y='10.5' width='16' height='11.5' rx='2.6'/%3E%3Cpath d='M7.6 11V7.6a4.4 4.4 0 0 1 8.8 0V11' fill='none' stroke='%23000' stroke-width='2.8'/%3E%3C/svg%3E");
 	color-scheme: dark;
 }
 
@@ -1420,6 +1421,390 @@ a.menu-item {
 	white-space: nowrap;
 }
 
+/* ---------- locks ---------- */
+
+/* Whatever a ✦ can change can be locked (right click or long press), and then it
+   wears a padlock. */
+[data-lockable] {
+	-webkit-touch-callout: none;
+}
+
+@media (pointer: coarse) {
+	[data-lockable] {
+		-webkit-user-select: none;
+		user-select: none;
+	}
+}
+
+.stepper.locked::before,
+.btn.locked::before,
+.harmony.locked::before,
+.form.locked::before,
+.seg.locked::before,
+.section-head.locked::before,
+.choice.locked > .label::before,
+.form-row.locked .form-label::before,
+.knob.locked::before,
+.instruments.locked .instrument.on::before,
+.layer.locked .name::after,
+.rack-row.locked .piece-name::before,
+.rack-row.row-locked::after,
+.piece.locked .piece-name > span::after,
+.grid-wrap.locked::before {
+	content: '';
+	display: inline-block;
+	flex: none;
+	width: 10px;
+	height: 10px;
+	background: var(--text);
+	-webkit-mask: var(--padlock) center / contain no-repeat;
+	mask: var(--padlock) center / contain no-repeat;
+}
+
+.btn.primary.locked::before {
+	background: var(--inverse);
+}
+
+.stepper.locked::before {
+	margin-left: 9px;
+}
+
+.harmony.locked::before {
+	margin-left: 7px;
+}
+
+.seg.locked {
+	align-items: center;
+}
+
+.seg.locked::before {
+	margin: 0 3px 0 7px;
+}
+
+.choice.locked > .label::before,
+.form-row.locked .form-label::before {
+	margin-right: 6px;
+	vertical-align: -1px;
+}
+
+.layer.locked .name::after,
+.piece.locked .piece-name > span::after {
+	margin-left: 6px;
+	vertical-align: -1px;
+}
+
+.knob {
+	position: relative;
+}
+
+.knob.locked::before {
+	position: absolute;
+	top: 17px;
+	left: 50%;
+	width: 11px;
+	height: 11px;
+	margin-left: -5.5px;
+}
+
+.knob.locked .tick {
+	opacity: 0;
+}
+
+.knob.locked .arc {
+	opacity: 0.55;
+}
+
+.instrument {
+	position: relative;
+}
+
+.instruments.locked .instrument.on::before {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+}
+
+.grid-wrap.locked::before {
+	position: absolute;
+	top: 3px;
+	left: 2px;
+	z-index: 1;
+}
+
+.lock-item {
+	flex-direction: row;
+	align-items: center;
+	gap: 10px;
+}
+
+.lock-item svg {
+	width: 14px;
+	height: 14px;
+	flex: none;
+	color: var(--text-2);
+}
+
+.lock-item span {
+	flex: 1;
+}
+
+.lock-item small {
+	display: block;
+}
+
+.lock-item svg:last-child:not(:first-child) {
+	width: 11px;
+	height: 11px;
+	color: var(--muted);
+}
+
+.menu-item.lock-item.on {
+	background: none;
+	box-shadow: none;
+}
+
+.menu-item.lock-item.on:hover {
+	background: var(--raise);
+}
+
+.hero .locks {
+	padding: 0 12px;
+	color: var(--text);
+}
+
+.hero .locks[hidden] {
+	display: none;
+}
+
+/* ---------- the pieces of a kit ---------- */
+
+.toggle.step svg,
+.toggle.roll svg {
+	width: 12px;
+	height: 12px;
+}
+
+.toggle.step {
+	display: inline-grid;
+	place-items: center;
+	border-color: transparent;
+}
+
+.toggle.step[disabled] {
+	opacity: 0.25;
+	pointer-events: none;
+}
+
+.toggle.roll {
+	color: var(--text);
+}
+
+.toggle.roll:hover {
+	background: var(--white);
+	border-color: var(--white);
+	color: var(--inverse);
+}
+
+.piece-name {
+	color: var(--text-2);
+	font-size: 11px;
+	white-space: nowrap;
+	transition: color 0.15s;
+}
+
+.piece-name:hover {
+	color: var(--text);
+}
+
+.silent > .piece-name {
+	opacity: 0.35;
+	text-decoration: line-through;
+}
+
+.empty > .piece-name {
+	color: var(--faint);
+}
+
+.empty > .piece-name:hover {
+	color: var(--text-2);
+}
+
+.rack {
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.rack-row {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	position: relative;
+}
+
+.rack-row .piece-name {
+	flex: 1;
+	height: 100%;
+	padding-right: 3px;
+	text-align: right;
+}
+
+.rack-row.locked .piece-name::before {
+	margin-right: 4px;
+	vertical-align: -1px;
+}
+
+.rack-row.row-locked::after {
+	position: absolute;
+	right: -8px;
+	z-index: 1;
+}
+
+.rack-tools {
+	display: none;
+}
+
+.rack.wide .piece-name {
+	text-align: left;
+}
+
+.rack.wide .rack-tools {
+	display: flex;
+	gap: 2px;
+	padding-right: 4px;
+}
+
+.rack-tools .toggle {
+	width: 20px;
+	height: 20px;
+	border-radius: 6px;
+}
+
+.pieces {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+	gap: 4px 28px;
+}
+
+.piece {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 34px;
+}
+
+.piece .piece-name {
+	flex: 0 0 104px;
+	text-align: left;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.piece .piece-name small,
+.piece-title small {
+	display: block;
+	color: var(--muted);
+	font-size: 10px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.piece .level {
+	margin: 0 8px;
+}
+
+.count {
+	color: var(--muted);
+	font-size: 10px;
+	min-width: 34px;
+	font-variant-numeric: tabular-nums;
+}
+
+.level {
+	-webkit-appearance: none;
+	appearance: none;
+	flex: 1;
+	min-width: 48px;
+	height: 22px;
+	margin: 0;
+	background: linear-gradient(to right, var(--color, var(--white)) var(--at, 75%), var(--line-2) 0) center / 100% 3px no-repeat;
+	cursor: ew-resize;
+}
+
+.level::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	width: 10px;
+	height: 16px;
+	border-radius: 4px;
+	background: var(--white);
+}
+
+.level::-moz-range-thumb {
+	width: 10px;
+	height: 16px;
+	border: 0;
+	border-radius: 4px;
+	background: var(--white);
+}
+
+.piece-panel {
+	width: min(340px, calc(100vw - 24px));
+	padding: 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	max-height: min(80vh, 520px);
+}
+
+.piece-panel .label {
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.piece-head,
+.piece-roll,
+.piece-level {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.piece-title {
+	flex: 1;
+	min-width: 0;
+}
+
+.piece-title .title {
+	color: var(--text);
+	font-size: 14px;
+}
+
+.piece-head .toggle,
+.piece-roll .step {
+	width: 26px;
+	height: 26px;
+}
+
+.piece-level {
+	gap: 12px;
+}
+
+.piece-kits {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.lock-btn.on {
+	background: none;
+	border-color: var(--line-3);
+	color: var(--text);
+}
+
 /* ---------- small screens ---------- */
 
 @media (max-width: 980px) {
@@ -1498,8 +1883,8 @@ a.menu-item {
 		bottom: 0;
 		z-index: 30;
 		display: grid;
-		grid-template-columns: auto 1fr auto;
-		grid-template-areas: 'caption caption style' 'play surprise share';
+		grid-template-columns: auto 1fr auto auto;
+		grid-template-areas: 'caption caption style style' 'play surprise locks share';
 		gap: 8px;
 		padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
 		background: var(--bg);
@@ -1519,9 +1904,16 @@ a.menu-item {
 
 	.hero .style {
 		grid-area: style;
+		justify-self: end;
 		height: 26px;
 		padding: 0 10px;
 		font-size: 11px;
+	}
+
+	.hero .locks {
+		grid-area: locks;
+		height: 50px;
+		padding: 0 14px;
 	}
 
 	.hero .play-btn {

@@ -20,6 +20,7 @@
 import { cleanComposition, ROLES, SPACES } from './state.js';
 import { BASES } from './tuning.js';
 import { INSTRUMENTS, INSTRUMENT_ORDER, EFFECTS, EFFECT_ORDER, gridStep, fromNorm, PARAM_GRID } from './instruments.js';
+import { packPieces, unpackPieces } from './pieces.js';
 import { STYLE_ORDER, GENERATOR_VERSION, generateComposition } from './generate.js';
 
 const FORMAT = 3;
@@ -96,6 +97,8 @@ export function pack(comp, withOrigin = false, as = NOW) {
 				l.fx.map((f) => [EFFECT_ORDER.indexOf(f.type), f.on ? 1 : 0, packParams((as.EFFECTS[f.type] || EFFECTS[f.type]).params, f.params)]),
 				pct(l.sidechain),
 				l.sections,
+				// Last, and only when there are any: a song without them packs as it always has.
+				...(l.pieces ? [packPieces(l.pieces)] : []),
 			];
 		}),
 		[BASES.indexOf(comp.base), comp.meter, comp.form.bars, comp.form.count, comp.form.fills ? 1 : 0, ...(as.version > 3 ? [comp.form.tones, comp.form.ground ? 1 : 0] : [])],
@@ -160,6 +163,7 @@ export function unpack(data) {
 				}),
 				sidechain: (l[13] ?? 0) / 100,
 				sections: l[14],
+				pieces: unpackPieces(l[15]),
 			};
 		}),
 	});

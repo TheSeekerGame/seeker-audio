@@ -6,42 +6,10 @@ import { LowEnd } from '../worklet/dsp/lowend.js';
 import { KWeight } from '../js/audio/loudness.js';
 import { INSTRUMENTS } from '../js/instruments.js';
 
+export { hitLoudness } from '../js/audio/hit.js';
+
 export const SR = 48000;
 const BLOCK = 128;
-
-// The loudest eighth of a second of one drum hit, K-weighted, in dB. The kick
-// includes its body from the low end.
-export function hitLoudness(engineId, params, row, vel = 0.85) {
-	const ctx = { palette: [1, 9, 19, 21, 3, 7], root: 2, base: 48, bpm: 90, beat: 0, playing: false, sources: new Map(), quality: 2 };
-	const low = new LowEnd(SR, ctx);
-	ctx.low = low;
-	const engine = createEngine(engineId, SR, ctx);
-	engine.setParams(params);
-	if (engineId === 'drums' && row === 0) low.queueKick(0, vel, engine.kickRecipe());
-	engine.noteOn(0, vel, 0, -1, row);
-	const L = new Float32Array(BLOCK);
-	const R = new Float32Array(BLOCK);
-	const kl = new KWeight(SR);
-	const kr = new KWeight(SR);
-	const blocks = [];
-	for (let b = 0; b < SR / BLOCK; b++) {
-		low.render(BLOCK, 1e9);
-		L.fill(0);
-		R.fill(0);
-		engine.process(L, R, 0, BLOCK);
-		let sum = 0;
-		for (let i = 0; i < BLOCK; i++) sum += kl.process(L[i] + low.kick[i]) ** 2 + kr.process(R[i] + low.kick[i]) ** 2;
-		blocks.push(sum / BLOCK);
-	}
-	const span = Math.round((SR * 0.125) / BLOCK);
-	let best = 0;
-	for (let b = 0; b + span < blocks.length; b++) {
-		let s = 0;
-		for (let k = 0; k < span; k++) s += blocks[b + k];
-		best = Math.max(best, s / span);
-	}
-	return 10 * Math.log10(best + 1e-12);
-}
 
 // The loudness of a bass model's upper layer, and of its sub, over a held note.
 export function bassLoudness(params, freq = 96) {

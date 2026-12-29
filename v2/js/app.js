@@ -6,11 +6,14 @@ import { Mixer, LATER } from './audio/mixer.js';
 import { Flow } from './flow.js';
 import { Recorder } from './audio/recorder.js';
 import { cleanComposition, clone, isDrums, changeBase, MAX_LAYERS, newLayer, LAYER_COLORS } from './state.js';
-import { generateComposition, generatePattern, evolvePattern, randomParams, pickEngine, roleOctave, fitRegister, temperOf, sidechainFor, STYLE_ORDER } from './generate.js';
+import { generatePattern, generateHarmony, evolvePattern, randomParams, randomEffectParams, pickEngine, roleOctave, fitRegister, temperOf, sidechainFor, STYLE_ORDER } from './generate.js';
 import { Rng } from './rng.js';
 import { encodeStored } from './share.js';
-import { saveCurrent, prefs, setPref } from './storage.js';
-import { instrumentDefaults } from './instruments.js';
+import { saveCurrent, saveLocks, loadLocks, prefs, setPref } from './storage.js';
+import { instrumentDefaults, effectDefaults } from './instruments.js';
+import { Locks, drawSong, wantsKey, keepLocked, keepNotes, keepSound, keepEffect } from './locks.js';
+import { Trails } from './trails.js';
+import { rollSound, pieceOf, setPiece, OWN_SOUND, PIECE_ROWS } from './pieces.js';
 
 const HISTORY = 120;
 const COALESCE_MS = 900;
@@ -19,6 +22,8 @@ const COALESCE_MS = 900;
 const PATIENCE_MS = 1300;
 // Surprises made ahead of time, so ✦ answers at once.
 const AHEAD = 2;
+// How long what is locked must stand still before they are fitted to it again.
+const SETTLE_MS = 600;
 
 // Instruments that define what their layer is for.
 const ENGINE_ROLES = { drums: 'drums', perc: 'perc', rattle: 'rattle', bass: 'bass' };
@@ -26,8 +31,15 @@ const ENGINE_ROLES = { drums: 'drums', perc: 'perc', rattle: 'rattle', bass: 'ba
 const within = (promise, ms) => Promise.race([promise.catch(() => {}), new Promise((resolve) => setTimeout(resolve, ms))]);
 
 export class App {
-	constructor(comp) {
+	// `back` says that this is the song this browser had open last.
+	constructor(comp, { back = false } = {}) {
 		this.comp = cleanComposition(comp);
+		// What no ✦ may change, and every sound each piece of a kit has had.
+		this.locks = new Locks();
+		this.locks.restore(loadLocks(), back ? this.comp : null);
+		this.trails = new Trails();
+		// Says something in passing; the interface provides it.
+		this.say = () => {};
 		this.selected = this.comp.layers.length ? 0 : -1;
 		this.view = 'pattern';
 		this.history = [];
@@ -106,6 +118,7 @@ export class App {
 		if (remix) this.mixer.update(this.comp);
 		this.scheduleApply();
 		this.scheduleSave();
+		if (this.locks.any(this.comp)) this.lookAheadSoon();
 		this.notify();
 	}
 
@@ -120,7 +133,11 @@ export class App {
 
 	scheduleSave() {
 		clearTimeout(this.saveTimer);
-		this.saveTimer = setTimeout(async () => saveCurrent(await encodeStored(this.comp)), 700);
+		this.saveTimer = setTimeout(async () => {
+			const { comp } = this;
+			saveLocks(this.locks.saved(comp));
+			saveCurrent(await encodeStored(comp));
+		}, 700);
 	}
 
 	restore(entry) {
@@ -223,40 +240,58 @@ export class App {
 		// Every four bars, one layer changes a little.
 		if (bar > 0 && bar % 4 === 0 && this.comp.layers.length) {
 			const rng = new Rng();
-			const candidates = this.comp.layers.filter((l) => l.pattern.notes.length);
+			const candidates = this.comp.layers.filter((l) => l.pattern.notes.length && !this.locks.has('notes', l.id));
 			const layer = rng.pick(candidates);
-			if (layer) this.change(() => (layer.pattern = evolvePattern(this.comp, layer, rng)), { record: false, remix: false });
+			if (layer) this.change(() => this.evolveNotes(layer, rng), { record: false, remix: false });
 		}
 	}
 
 	// --- Composition actions ---------------------------------------------------
 
-	// A whole new song, heard at once from its first beat. The base stays.
+	// A whole new song, heard at once from its first beat. The base stays, and so does
+	// everything locked.
 	async surprise() {
 		const turn = ++this.turn;
 		const starting = this.ensureAudio();
 		this.flow.surprised();
 		this.flow.played();
 		const at = this.ahead.findIndex((item) => item.style === this.style && item.comp.base === this.base);
-		const item = at >= 0 ? this.ahead.splice(at, 1)[0] : this.makeAhead();
+		const item = this.fit(at >= 0 ? this.ahead.splice(at, 1)[0] : this.makeAhead());
 		await starting;
 		// Asked for again now that someone is waiting for it.
 		if (!this.mixer.cached(item.comp)) item.mix = this.mixer.measure(item.comp, 0).catch(() => {});
 		await this.ready(item);
 		if (turn !== this.turn) return;
 		this.snapshot();
+		this.locks.follow(item.moved);
+		this.trails.follow(item.moved);
 		this.show(item.comp, true);
 	}
 
 	makeAhead() {
-		const comp = cleanComposition(generateComposition(undefined, this.style, this.base));
-		return { style: this.style, comp, mix: null };
+		const made = drawSong(this.style, this.base, this.comp, this.locks);
+		return { style: this.style, made, wants: wantsKey(this.comp, this.locks), comp: made, moved: [], key: null, mix: null };
 	}
 
-	// Keeps the next surprises ready, for the style and base on show.
+	// Brings a song made ahead in line with what is locked now.
+	fit(item) {
+		if (item.wants !== wantsKey(this.comp, this.locks)) item = this.makeAhead();
+		const key = this.locks.key(this.comp);
+		if (item.key === key) return item;
+		return { ...item, ...keepLocked(item.made, this.comp, this.locks), key, mix: null };
+	}
+
+	lookAheadSoon() {
+		clearTimeout(this.aheadTimer);
+		this.aheadTimer = setTimeout(() => this.lookAhead(), SETTLE_MS);
+	}
+
+	// Keeps the next surprises ready, for the style, the base, and the locks on show.
 	lookAhead() {
+		clearTimeout(this.aheadTimer);
 		this.ahead = this.ahead.filter((item) => item.style === this.style && item.comp.base === this.base);
 		while (this.ahead.length < AHEAD) this.ahead.push(this.makeAhead());
+		this.ahead = this.ahead.map((item) => this.fit(item));
 		for (const item of this.ahead) {
 			item.mix ||= this.mixer.measure(item.comp, LATER).catch(() => {});
 			this.audio.prepare(item.comp, LATER);
@@ -314,20 +349,157 @@ export class App {
 		this.change((comp) => comp.layers.splice(index, 1));
 	}
 
+	// Whether something is locked, saying so if it is.
+	held(id, layer = null, name = 'that') {
+		if (!this.locks.has(id, layer?.id)) return false;
+		this.say(`${name} is locked`);
+		return true;
+	}
+
+	// Locks changed: the songs made ahead have to follow.
+	locksChanged() {
+		this.scheduleSave();
+		this.lookAheadSoon();
+		this.notify();
+	}
+
 	newPattern(index = this.selected) {
 		const layer = this.comp.layers[index];
-		if (!layer) return;
+		if (!layer || this.held('notes', layer, 'this pattern')) return;
 		const rng = new Rng();
 		this.change((comp) => {
+			const before = clone(layer);
 			layer.pattern = generatePattern(comp, layer, rng);
 			fitRegister(comp, layer);
+			keepNotes(layer, before, (id) => this.locks.has(id, layer.id));
 		});
 	}
 
 	newSound(index = this.selected) {
 		const layer = this.comp.layers[index];
+		if (!layer || this.held('sound', layer, 'this sound')) return;
+		this.change(() => {
+			const before = clone(layer);
+			layer.params = randomParams(layer.engine, new Rng(), layer.role, this.comp.style, temperOf(this.comp));
+			delete layer.pieces;
+			keepSound(layer, before, (id) => this.locks.has(id, layer.id));
+		});
+	}
+
+	// A new sound and new notes, as far as they are not locked.
+	newLayerIdea(index) {
+		const layer = this.comp.layers[index];
 		if (!layer) return;
-		this.change(() => (layer.params = randomParams(layer.engine, new Rng(), layer.role, this.comp.style, temperOf(this.comp))));
+		const [sound, notes] = ['sound', 'notes'].map((id) => !this.locks.has(id, layer.id));
+		if (!sound && !notes) this.say('this layer is locked');
+		if (sound) this.newSound(index);
+		if (notes) this.newPattern(index);
+	}
+
+	newEffectSettings(index, i) {
+		const layer = this.comp.layers[index];
+		const fx = layer?.fx[i];
+		if (!fx || this.held('fx', layer, 'this effect')) return;
+		this.change(() => {
+			const before = clone(fx);
+			fx.params = { ...effectDefaults(fx.type), ...randomEffectParams(fx.type, new Rng()) };
+			keepEffect(fx, before, (id) => this.locks.has(id, layer.id));
+		});
+	}
+
+	newHarmony() {
+		if (this.held('harmony', null, 'the harmony')) return;
+		this.change((c) => (c.harmony = generateHarmony(c, new Rng())));
+	}
+
+	// --- Pieces of a kit ---------------------------------------------------------
+
+	// Plays a piece once, unless the song is about to.
+	hearPiece(index, row, always = false) {
+		const layer = this.comp.layers[index];
+		if (!layer) return;
+		if (!always && this.audio.playing && layer.pattern.notes.some((x) => x[1] === row)) return;
+		const key = 9000 + row;
+		this.liveNote(row, key, true, index, 0.8);
+		setTimeout(() => this.liveNote(row, key, false, index), 220);
+	}
+
+	// Gives a piece another sound, at the level of the kit's own, and remembers the last.
+	async givePiece(layer, row, sound) {
+		const trim = sound.kit ? await this.mixer.weigh({ ...layer.params, ...sound.hold }, row, sound).catch(() => 0) : 0;
+		const index = this.comp.layers.findIndex((l) => l.id === layer.id);
+		const now = this.comp.layers[index];
+		if (now?.engine !== 'drums') return -1;
+		this.trails.of(now, row);
+		this.change(() => setPiece(now, row, { ...sound, trim }));
+		this.trails.add(now, row);
+		return index;
+	}
+
+	// Another sound for one piece of the kit.
+	async rollPiece(index, row) {
+		const layer = this.comp.layers[index];
+		if (!layer || this.held(`piece:${row}`, layer, 'this piece')) return;
+		const at = await this.givePiece(layer, row, rollSound(row, new Rng(), pieceOf(layer, row)));
+		if (at < 0) return;
+		this.hearPiece(at, row);
+		this.notify();
+	}
+
+	// Another sound for every piece that is not locked.
+	async rollKit(index) {
+		const layer = this.comp.layers[index];
+		if (!layer || this.held('sound', layer, 'this sound')) return;
+		const rng = new Rng();
+		const rows = Array.from({ length: PIECE_ROWS }, (_, row) => row).filter((row) => !this.locks.has(`piece:${row}`, layer.id));
+		const sounds = await Promise.all(
+			rows.map(async (row) => {
+				const sound = rollSound(row, rng, pieceOf(layer, row));
+				return { ...sound, trim: await this.mixer.weigh(layer.params, row, sound).catch(() => 0) };
+			}),
+		);
+		const now = this.comp.layers.find((l) => l.id === layer.id);
+		if (now?.engine !== 'drums') return;
+		for (const row of rows) this.trails.of(now, row);
+		this.change(() => rows.forEach((row, i) => setPiece(now, row, sounds[i])));
+		for (const row of rows) this.trails.add(now, row);
+		this.notify();
+	}
+
+	// Back or forward through the sounds a piece has had.
+	stepPiece(index, row, dir) {
+		const layer = this.comp.layers[index];
+		const sound = layer && this.trails.step(layer, row, dir);
+		if (!sound) return;
+		this.change(() => setPiece(layer, row, sound));
+		this.hearPiece(index, row);
+	}
+
+	// The same piece as another kit has it.
+	async pickPiece(index, row, kit) {
+		const layer = this.comp.layers[index];
+		if (!layer) return;
+		if (kit === layer.params.style) return this.resetPiece(index, row);
+		const at = await this.givePiece(layer, row, { ...OWN_SOUND, kit, part: row });
+		if (at < 0) return;
+		this.hearPiece(at, row);
+		this.notify();
+	}
+
+	// The piece the kit came with.
+	resetPiece(index, row) {
+		const layer = this.comp.layers[index];
+		if (!layer) return;
+		this.trails.of(layer, row);
+		this.change(() => setPiece(layer, row, OWN_SOUND));
+		this.trails.add(layer, row);
+		this.hearPiece(index, row);
+	}
+
+	evolveNotes(layer, rng = new Rng()) {
+		const before = clone(layer);
+		layer.pattern = evolvePattern(this.comp, layer, rng);
+		keepNotes(layer, before, (id) => this.locks.has(id, layer.id));
 	}
 
 	setEngine(index, engine) {
@@ -339,6 +511,8 @@ export class App {
 		this.change((comp) => {
 			layer.engine = engine;
 			layer.params = instrumentDefaults(engine);
+			delete layer.pieces;
+			this.locks.forgetSound(layer.id);
 			if (role === layer.role) return;
 			const rng = new Rng();
 			layer.role = role;
@@ -352,8 +526,8 @@ export class App {
 
 	evolveLayer(index = this.selected) {
 		const layer = this.comp.layers[index];
-		if (!layer) return;
-		this.change((comp) => (layer.pattern = evolvePattern(comp, layer, new Rng())));
+		if (!layer || this.held('notes', layer, 'this pattern')) return;
+		this.change(() => this.evolveNotes(layer));
 	}
 
 	// A sensible layer to play live notes on: the selected one unless it is drums.

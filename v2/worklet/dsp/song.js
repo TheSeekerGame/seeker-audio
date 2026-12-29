@@ -40,6 +40,9 @@ class Layer {
 		this.rate = 4;
 		this.length = 16;
 		this.steps = [];
+		this.pattern = null;
+		// Which rows of a kit are heard, one bit each.
+		this.rows = -1;
 		this.follow = true;
 		this.octave = 0;
 		this.gate = 0.9;
@@ -64,6 +67,7 @@ class Layer {
 	}
 
 	setPattern(pattern) {
+		this.pattern = pattern;
 		this.rate = pattern?.rate || 4;
 		this.length = clamp(Math.round(pattern?.length || 16), 1, 128);
 		const steps = Array.from({ length: this.length }, () => []);
@@ -71,6 +75,8 @@ class Layer {
 		for (const note of pattern?.notes || []) {
 			const [step, row, len = 1, vel = 0.8, chance = 1] = note;
 			if (step < 0 || step >= this.length) continue;
+			// A silent piece is not played at all, so nothing makes room for it either.
+			if (this.kit && !((this.rows >> row) & 1)) continue;
 			steps[step].push({ row, len, vel, chance });
 			if (this.kit && row === KICK_ROW) this.hasKick = true;
 			if (this.kit && row === SNARE_ROW) this.hasSnare = true;
@@ -156,6 +162,11 @@ export class Song {
 			case 'params':
 				this.layers[msg.index]?.engine.setParams(msg.params);
 				break;
+			case 'pieces': {
+				const layer = this.layers[msg.index];
+				if (layer) this.setPieces(layer, msg);
+				break;
+			}
 			case 'pattern':
 				this.layers[msg.index]?.setPattern(msg.pattern);
 				break;
@@ -213,6 +224,23 @@ export class Song {
 		layer.nextKick = layer.nextSnare = -1;
 	}
 
+	// Its own sound, level, mute, and solo for every piece of a kit.
+	setPieces(layer, { pieces, rows = -1 }) {
+		if (!layer.kit) return;
+		layer.engine.setPieces(pieces);
+		if (rows === layer.rows) return;
+		layer.rows = rows;
+		if (layer.pattern) layer.setPattern(layer.pattern);
+	}
+
+	// A fresh instrument set up like another one.
+	twin(layer) {
+		const fresh = createEngine(layer.engineId, this.sr, this.ctx);
+		fresh.setParams(layer.engine.params);
+		if (layer.kit) fresh.setPieces(layer.engine.asked);
+		return fresh;
+	}
+
 	setLayer(index, spec) {
 		if (index < 0 || index >= MAX_LAYERS) return;
 		let layer = this.layers[index];
@@ -228,6 +256,7 @@ export class Song {
 			this.layers[index] = layer;
 		}
 		layer.engine.setParams(spec.params || {});
+		this.setPieces(layer, spec);
 		layer.setPattern(spec.pattern);
 		this.applyFlags(layer, spec);
 	}
@@ -238,8 +267,7 @@ export class Song {
 		for (const layer of this.layers) {
 			// A layer already fading an old instrument has a fresh, silent one.
 			if (!layer || layer.removing || layer.retired) continue;
-			const fresh = createEngine(layer.engineId, this.sr, this.ctx);
-			fresh.setParams(layer.engine.params);
+			const fresh = this.twin(layer);
 			layer.engine.allOff();
 			layer.retired = layer.engine;
 			layer.retiredGain = 1;
@@ -605,9 +633,7 @@ export class Song {
 
 	// Replaces a layer's instrument with a fresh one of the same kind and settings.
 	renew(layer) {
-		const fresh = createEngine(layer.engineId, this.sr, this.ctx);
-		fresh.setParams(layer.engine.params);
-		layer.engine = fresh;
+		layer.engine = this.twin(layer);
 		layer.retired = null;
 	}
 

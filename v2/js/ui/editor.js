@@ -5,11 +5,12 @@
 import { h, iconEl, popover, closePopover, INSTRUMENT_ICONS, svg } from './dom.js';
 import { Knob } from './knob.js';
 import { Grid } from './grid.js';
-import { INSTRUMENTS, INSTRUMENT_ORDER, EFFECTS, EFFECT_ORDER, effectDefaults, paramLabel } from '../instruments.js';
+import { lockable } from './lock.js';
+import { pieceList } from './pieces.js';
+import { INSTRUMENTS, INSTRUMENT_ORDER, EFFECTS, EFFECT_ORDER, paramLabel } from '../instruments.js';
 import { LAYER_COLORS, ROLES, MAX_FX, MAX_STEPS, SPACES, isDrums, newEffect } from '../state.js';
 import { STEP_RATES, ECHO_TIMES } from '../tuning.js';
-import { randomEffectParams } from '../generate.js';
-import { Rng } from '../rng.js';
+import { releaseHold } from '../pieces.js';
 
 const RATE_LABELS = { 0.125: '⅛', 0.25: '¼', 0.5: '½', 1: '1', 2: '2', 3: '3', 4: '4', 6: '6', 8: '8' };
 
@@ -126,18 +127,22 @@ export class Editor {
 		const mutate = (fn, coalesce) => app.change((comp) => fn(comp.layers[index]), { coalesce });
 		const rates = seg(STEP_RATES, layer.pattern.rate, (rate) => mutate((l) => (l.pattern.rate = rate)), (r) => RATE_LABELS[r]);
 		rates.title = 'steps per beat';
+		const lock = (el, id) => lockable(app, el, id, layer);
+		lock(rates, 'rate');
 		const length = stepper(
 			String(layer.pattern.length),
 			() => mutate((l) => resize(l, -1), 'length'),
 			() => mutate((l) => resize(l, 1), 'length'),
 			'pattern length in steps',
 		);
+		lock(length, 'length');
 		const octave = stepper(
 			octaveText(layer.octave),
 			() => mutate((l) => (l.octave = Math.max(-3, l.octave - 1))),
 			() => mutate((l) => (l.octave = Math.min(3, l.octave + 1))),
 			'move the whole layer by octaves',
 		);
+		lock(octave, 'octave');
 		const follow = h(
 			'button',
 			{
@@ -147,6 +152,7 @@ export class Editor {
 			},
 			'follow harmony',
 		);
+		lock(follow, 'follow');
 		this.bind(() => {
 			const l = app.layer;
 			if (!l) return;
@@ -161,7 +167,7 @@ export class Editor {
 			h('button', { class: 'btn small', title: 'rotate right', 'aria-label': 'rotate right', onclick: () => mutate((l) => rotate(l, 1)) }, iconEl('right')),
 			h('button', { class: 'btn small', title: 'clear', onclick: () => mutate((l) => (l.pattern.notes = [])) }, 'clear'),
 			h('button', { class: 'btn small', title: 'change a note or two', onclick: () => app.evolveLayer() }, iconEl('evolve'), 'vary'),
-			h('button', { class: 'btn small primary', title: 'new pattern', onclick: () => app.newPattern() }, '✦ new pattern'),
+			lock(h('button', { class: 'btn small primary', title: 'new pattern', onclick: () => app.newPattern() }, '✦ new pattern'), 'notes'),
 		);
 		const toolbar = h(
 			'div',
@@ -185,6 +191,7 @@ export class Editor {
 			h('kbd', {}, 'alt'),
 			' sometimes',
 			drums ? '' : ' · scroll to move up or down · click a ratio to hear it',
+			layer.engine === 'drums' ? ' · a name opens that piece' : '',
 		);
 		this.body.replaceChildren(toolbar, this.grid.el, hint);
 		requestAnimationFrame(() => this.grid.draw(true));
@@ -209,12 +216,18 @@ export class Editor {
 				),
 			),
 		);
+		const lock = (el, id) => lockable(app, el, id, layer);
+		lock(instruments, 'engine');
 		const knobs = h('div', { class: 'knobs' });
 		// Choices (material, model, kit) come first: they decide what the knobs mean.
 		const ordered = [...def.params.filter((q) => q.type === 'choice'), ...def.params.filter((q) => q.type !== 'choice')];
 		for (const param of ordered) {
 			const labelled = { ...param, label: paramLabel(param, layer.params) };
-			knobs.append(this.paramControl(labelled, () => app.layer?.params, (value) => app.change((c) => (c.layers[index].params[param.id] = value), { coalesce: `p:${layer.id}:${param.id}` })));
+			const turn = (c, value) => {
+				c.layers[index].params[param.id] = value;
+				releaseHold(c.layers[index], param.id);
+			};
+			knobs.append(lock(this.paramControl(labelled, () => app.layer?.params, (value) => app.change((c) => turn(c, value), { coalesce: `p:${layer.id}:${param.id}` })), `p:${param.id}`));
 		}
 		const soundSection = h(
 			'div',
@@ -225,17 +238,36 @@ export class Editor {
 				h('span', {}, def.name),
 				h('span', { class: 'about' }, def.about),
 				h('span', { class: 'spacer' }),
-				h('button', { class: 'btn small primary', onclick: () => app.newSound() }, '✦ new sound'),
+				lock(h('button', { class: 'btn small primary', onclick: () => app.newSound() }, '✦ new sound'), 'sound'),
 			),
 			knobs,
 		);
+		// Every piece of a kit by itself.
+		let pieces = '';
+		if (layer.engine === 'drums') {
+			const list = pieceList(app, layer);
+			this.bind(() => list.refresh());
+			pieces = h(
+				'div',
+				{ class: 'section' },
+				h(
+					'div',
+					{ class: 'section-head' },
+					h('span', {}, 'pieces'),
+					h('span', { class: 'about' }, '✦ gives one piece another sound, ‹ brings the last one back'),
+					h('span', { class: 'spacer' }),
+					h('button', { class: 'btn small', title: 'another sound for every piece that is not locked', onclick: () => app.rollKit(app.selected) }, '✦ all pieces'),
+				),
+				list,
+			);
+		}
 		const mix = h('div', { class: 'knobs' });
 		for (const param of MIX_PARAMS) {
 			if (param.id === 'gate' && drums) continue;
-			mix.append(this.paramControl(param, () => app.layer, (value) => app.change((c) => (c.layers[index][param.id] = value), { coalesce: `m:${layer.id}:${param.id}` })));
+			mix.append(lock(this.paramControl(param, () => app.layer, (value) => app.change((c) => (c.layers[index][param.id] = value), { coalesce: `m:${layer.id}:${param.id}` })), `m:${param.id}`));
 		}
 		const mixSection = h('div', { class: 'section' }, h('div', { class: 'section-head' }, 'level and sends'), mix);
-		this.body.replaceChildren(instruments, soundSection, mixSection);
+		this.body.replaceChildren(instruments, soundSection, pieces, mixSection);
 	}
 
 	// A knob or a segmented choice bound to `source()[param.id]`.
@@ -263,13 +295,12 @@ export class Editor {
 			const def = EFFECTS[fx.type];
 			const knobs = h('div', { class: 'knobs' });
 			for (const param of def.params) {
-				knobs.append(
-					this.paramControl(
-						param,
-						() => app.layer?.fx[i]?.params,
-						(value) => app.change((c) => (c.layers[index].fx[i].params[param.id] = value), { coalesce: `fx:${layer.id}:${i}:${param.id}` }),
-					),
+				const control = this.paramControl(
+					param,
+					() => app.layer?.fx[i]?.params,
+					(value) => app.change((c) => (c.layers[index].fx[i].params[param.id] = value), { coalesce: `fx:${layer.id}:${i}:${param.id}` }),
 				);
+				knobs.append(lockable(app, control, `fx:${fx.type}:${param.id}`, layer));
 			}
 			const move = (dir) =>
 				app.change((c) => {
@@ -287,7 +318,7 @@ export class Editor {
 						{ class: 'fx-head' },
 						h('button', { class: `toggle${fx.on ? ' on' : ''}`, title: fx.on ? 'turn off' : 'turn on', 'aria-pressed': String(fx.on), onclick: () => app.change((c) => (c.layers[index].fx[i].on = !fx.on)) }, svg('<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v7"/><path d="M7 7.5a7 7 0 1 0 10 0"/></svg>')),
 						h('span', { class: 'name' }, def.name),
-						h('button', { class: 'btn small icon', title: '✦ new settings', onclick: () => app.change((c) => (c.layers[index].fx[i].params = { ...effectDefaults(fx.type), ...randomEffectParams(fx.type, new Rng()) })) }, '✦'),
+						h('button', { class: 'btn small icon', title: '✦ new settings', onclick: () => app.newEffectSettings(index, i) }, '✦'),
 						i > 0 ? h('button', { class: 'btn small icon', title: 'move earlier', 'aria-label': 'move earlier', onclick: () => move(-1) }, iconEl('left')) : null,
 						i < layer.fx.length - 1 ? h('button', { class: 'btn small icon', title: 'move later', 'aria-label': 'move later', onclick: () => move(1) }, iconEl('right')) : null,
 						h('button', { class: 'btn small icon', title: 'remove', 'aria-label': 'remove effect', onclick: () => app.change((c) => c.layers[index].fx.splice(i, 1)) }, iconEl('close')),
@@ -318,6 +349,7 @@ export class Editor {
 			});
 			list.append(add);
 		}
+		lockable(app, list, 'fx', layer);
 		this.body.replaceChildren(list, h('div', { class: 'hint' }, 'the shared space and echo are under “space & mix”.'));
 	}
 
@@ -326,9 +358,9 @@ export class Editor {
 	renderMix() {
 		const app = this.app;
 		this.head.replaceChildren(h('span', { class: 'title' }, 'space & mix'), h('span', { class: 'subtitle' }, 'shared by every layer'));
-		const knobRow = (params, source, write) => {
+		const knobRow = (params, source, write, group) => {
 			const row = h('div', { class: 'knobs' });
-			for (const param of params) row.append(this.paramControl(param, source, (value) => app.change((c) => write(c, param.id, value), { coalesce: `mix:${param.id}` })));
+			for (const param of params) row.append(lockable(app, this.paramControl(param, source, (value) => app.change((c) => write(c, param.id, value), { coalesce: `mix:${param.id}` })), `${group}${param.id}`));
 			return row;
 		};
 		const space = knobRow(
@@ -342,6 +374,7 @@ export class Editor {
 			],
 			() => app.comp.space,
 			(c, id, v) => (c.space[id] = v),
+			'space.',
 		);
 		const kind = seg(SPACES, app.comp.space.kind, (v) => app.change((c) => (c.space.kind = v)));
 		this.bind(() => kind.refresh(app.comp.space.kind));
@@ -359,17 +392,18 @@ export class Editor {
 			],
 			() => app.comp.echo,
 			(c, id, v) => (c.echo[id] = v),
+			'echo.',
 		);
-		const groove = knobRow([{ id: 'swing', label: 'swing', min: 0, max: 0.6, default: 0 }], () => app.comp, (c, id, v) => (c.swing = v));
-		const master = knobRow([{ id: 'volume', label: 'loudness', min: 0, max: 1, default: 0.85 }], () => app.comp.master, (c, id, v) => (c.master.volume = v));
+		const groove = knobRow([{ id: 'swing', label: 'swing', min: 0, max: 0.6, default: 0 }], () => app.comp, (c, id, v) => (c.swing = v), '');
+		const master = knobRow([{ id: 'volume', label: 'loudness', min: 0, max: 1, default: 0.85 }], () => app.comp.master, (c, id, v) => (c.master.volume = v), 'master.');
 		this.body.replaceChildren(
 			h('div', { class: 'mix-grid' },
-			h('div', { class: 'section' }, h('div', { class: 'section-head' }, 'space', h('span', { class: 'about' }, 'a reverb every layer can send to; clearing lets the dry sound carve it; distance moves the notes behind the bed; with tide the bed rises and recedes')), h('div', { class: 'choice', style: { marginBottom: '14px' } }, h('span', { class: 'label' }, 'place'), kind), space),
+			h('div', { class: 'section' }, lockable(app, h('div', { class: 'section-head' }, 'space', h('span', { class: 'about' }, 'a reverb every layer can send to; clearing lets the dry sound carve it; distance moves the notes behind the bed; with tide the bed rises and recedes')), 'space'), lockable(app, h('div', { class: 'choice', style: { marginBottom: '14px' } }, h('span', { class: 'label' }, 'place'), kind), 'space.kind'), space),
 			h(
 				'div',
 				{ class: 'section' },
-				h('div', { class: 'section-head' }, 'echo', h('span', { class: 'about' }, 'repeats in time with the beat; every echo time is a harmonic rate')),
-				h('div', { class: 'choice', style: { marginBottom: '14px' } }, h('span', { class: 'label' }, 'time'), echoTime),
+				lockable(app, h('div', { class: 'section-head' }, 'echo', h('span', { class: 'about' }, 'repeats in time with the beat; every echo time is a harmonic rate')), 'echo'),
+				lockable(app, h('div', { class: 'choice', style: { marginBottom: '14px' } }, h('span', { class: 'label' }, 'time'), echoTime), 'echo.time'),
 				echo,
 			),
 			h('div', { class: 'section' }, h('div', { class: 'section-head' }, 'groove'), groove),

@@ -326,8 +326,8 @@ const PLANS = [
 
 // The part of a kit that comes and goes: ghosts, breaths, swells, rides, and shakers. The
 // kick, the backbeat, and the closed hats stay.
-const LOOSE_ROWS = new Set([4, 6, 7]);
-function looseKit(layer, color) {
+export const LOOSE_ROWS = new Set([4, 6, 7]);
+export function looseKit(layer, color) {
 	const { notes } = layer.pattern;
 	const loose = notes.filter((x) => LOOSE_ROWS.has(x[1]));
 	if (loose.length < 2 || notes.length - loose.length < 3) return null;

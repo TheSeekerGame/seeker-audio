@@ -1,9 +1,10 @@
-// Work away from the interface and the sound: measuring mixes, making tables and
-// grain sources, and rendering stems. Several run at once (see mixer.js).
+// Work away from the interface and the sound: measuring mixes and drum hits, making
+// tables and grain sources, and rendering stems. Several run at once (see mixer.js).
 
 import { automix, MIX_SR } from './automix.js';
 import { makeSource, neededSources } from './sources.js';
 import { renderStems } from './stems.js';
+import { weighPiece } from './hit.js';
 
 // Sources made for measuring, kept while there is room.
 const KEEP = 40;
@@ -23,13 +24,14 @@ function sourcesFor(comp) {
 	return out;
 }
 
-self.onmessage = async ({ data: { id, job, comp, source, sr, options } }) => {
+self.onmessage = async ({ data: { id, job, comp, source, sr, options, params, row, piece } }) => {
 	try {
 		if (job === 'mix') self.postMessage({ id, result: automix(comp, sourcesFor(comp)) });
 		else if (job === 'source') {
 			const s = makeSource(source, sr);
 			self.postMessage({ id, result: s }, s ? [s.data.buffer, ...(s.right && s.right.buffer !== s.data.buffer ? [s.right.buffer] : [])] : []);
-		} else if (job === 'stems') {
+		} else if (job === 'weigh') self.postMessage({ id, result: weighPiece(params, row, piece) });
+		else if (job === 'stems') {
 			const result = renderStems(comp, { ...options, sources: sourcesFor(comp), onProgress: (progress) => self.postMessage({ id, progress }) });
 			self.postMessage({ id, result });
 		}

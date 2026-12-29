@@ -9,6 +9,9 @@
 // that makes the room around it. Hits vary a little from one to the next, always
 // the same way at the same place in the song.
 //
+// Each of the eight rows can also be a piece of its own (js/pieces.js): a part of another
+// kit, turned into a neighbour of itself (shape.js), louder or softer than its kit has it.
+//
 // Pitched parts sit on palette harmonics of the base. Noise is unpitched, which
 // the tuning leaves free.
 
@@ -16,7 +19,9 @@ import { PolyEngine, Voice, MAX_BLOCK } from '../poly.js';
 import { Noise, SVF, OnePole, Saturator, clamp, lerp, panGains, sin1, softClip, decayCoef } from '../core.js';
 import { instrumentDefaults } from '../../../js/instruments.js';
 import { indexValue } from '../../../js/tuning.js';
+import { pieceGain } from '../../../js/pieces.js';
 import { TRIMS } from './trims.js';
+import { shapeRecipe } from './shape.js';
 import { PaperGate, bell, lead, sides } from '../paper.js';
 
 const HIT_L = new Float32Array(MAX_BLOCK);
@@ -254,6 +259,9 @@ class DrumVoice extends Voice {
 		this.recipe = null;
 		this.row = 0;
 		this.amp = 0;
+		// The kit's settings for this hit, and the fader of the piece.
+		this.p = engine.params;
+		this.gain = 1;
 	}
 
 	level() {
@@ -262,12 +270,13 @@ class DrumVoice extends Voice {
 
 	start(freq, vel, row) {
 		const engine = this.engine;
-		const p = engine.params;
-		const name = KITS[p.style] ? p.style : 'deep';
+		const piece = engine.pieces[row];
+		const p = piece ? piece.params : engine.params;
+		const name = engine.kitName;
 		const kit = KITS[name];
-		const r = kit.rows[row] || kit.rows[0];
+		const r = piece ? piece.recipe : kit.rows[row] || kit.rows[0];
 		const sr = this.sr;
-		const base = engine.kickHz();
+		const base = engine.kickHz(p);
 		// No two hits are quite alike: brightness and length move by a few percent.
 		const vary = this.noise.next();
 		const depth = row === KICK ? 0 : p.depth;
@@ -276,7 +285,9 @@ class DrumVoice extends Voice {
 		this.recipe = r;
 		this.row = row;
 		this.vel = vel;
-		this.trim = TRIMS.drums[name]?.[row] ?? 1;
+		this.p = p;
+		this.gain = piece ? piece.gain : 1;
+		this.trim = piece ? piece.trim * piece.gain : TRIMS.drums[name]?.[row] ?? 1;
 		for (const f of this.f) f.reset();
 		this.hpL.reset();
 		this.hpR.reset();
@@ -322,6 +333,7 @@ class DrumVoice extends Voice {
 			case 'snare': {
 				let body = base * r.mult;
 				while (body > 340) body *= 0.5;
+				if (r.lift) body *= r.lift;
 				this.inc1 = body / sr;
 				this.inc2 = (body * r.r2) / sr;
 				this.phase = 0;
@@ -375,20 +387,21 @@ class DrumVoice extends Voice {
 					// Rim: a short tuned knock and a click.
 					let f = base * r.mult;
 					while (f > 2600) f *= 0.5;
+					if (r.lift) f *= r.lift;
 					this.inc1 = f / sr;
 					this.inc2 = (f * 1.72) / sr;
 					this.phase = 0;
 					this.phase2 = 0;
 					this.ampMul = decayCoef(length(r.tail), sr);
 					pair(0, 1, 2600 * tone, 1.6, 0.05);
-					this.snap = vel * 0.7 * bright;
+					this.snap = vel * (r.click ?? 0.7) * bright;
 					this.snapMul = decayCoef(0.003, sr);
 				}
 				break;
 			}
 			case 'hat': {
 				const open = row === OPEN_HAT;
-				if (!open && kit.rows[OPEN_HAT] === r) engine.chokeOpenHats(this);
+				if (!open && engine.closes(r)) engine.chokeOpenHats(this);
 				this.amp = vel;
 				const t = length(open ? r.open : r.closed) * (0.8 + vel * 0.3);
 				this.ampMul = decayCoef(t, sr);
@@ -408,6 +421,7 @@ class DrumVoice extends Voice {
 			}
 			case 'tom': {
 				let f = base * r.mult;
+				if (r.lift) f *= r.lift;
 				while (f > sr * 0.2) f *= 0.5;
 				this.inc1 = f / sr;
 				this.pitch = 1;
@@ -427,6 +441,7 @@ class DrumVoice extends Voice {
 			}
 			case 'metal': {
 				let f = base * r.mult;
+				if (r.lift) f *= r.lift;
 				while (f > sr * 0.12) f *= 0.5;
 				this.inc1 = f / sr;
 				this.phase = 0;
@@ -458,7 +473,7 @@ class DrumVoice extends Voice {
 				this.phase = 0;
 				this.phase2 = 0;
 				this.bellMul = decayCoef(0.6, sr);
-				this.snap = vel * bright * 0.35;
+				this.snap = vel * bright * (r.spark ?? 0.35);
 				this.snapMul = decayCoef(0.004, sr);
 				this.soothe('cymbal', t * 0.6);
 				break;
@@ -476,7 +491,7 @@ class DrumVoice extends Voice {
 			case 'swell': {
 				// Rises over most of a step and stops 30 ms before the next one.
 				const step = ((60 / (engine.ctx.bpm || 90)) * sr) / 4;
-				this.swellLength = Math.round(clamp(step - 0.03 * sr, 0.03 * sr, 0.16 * sr));
+				this.swellLength = Math.round(clamp(step - 0.03 * sr, 0.03 * sr, 0.16 * sr) * (r.span ?? 1));
 				this.amp = vel;
 				pair(0, 1, r.low * tone, 0.6, 0.04);
 				pair(2, 3, r.high * tone, 0.6, 0.04);
@@ -502,7 +517,7 @@ class DrumVoice extends Voice {
 	// Turns a hat into its smooth self: the noise swells over a few milliseconds
 	// instead of being struck, closes instead of fading, and is another one in each ear.
 	soothe(name, t60) {
-		const p = this.engine.params;
+		const { p } = this;
 		if (p.smooth <= 0.005) return;
 		const kind = SMOOTH[name];
 		const { sr, vel } = this;
@@ -514,9 +529,9 @@ class DrumVoice extends Voice {
 		this.bellAt = -lead(this.bellRise, kind.open);
 		// A longer one is a little softer at its height; metal adds to the noise.
 		const usual = kind.open ? 0.15 : kind.fall;
-		this.swelled = (Math.sqrt(1 - this.struck ** 2) * kind.level * vel * (usual / this.bellFall) ** 0.4) / Math.sqrt(1 + (this.metal * 0.6) ** 2);
+		this.swelled = (Math.sqrt(1 - this.struck ** 2) * kind.level * vel * (usual / this.bellFall) ** 0.4) / Math.sqrt(1 + (this.metal * 0.6) ** 2) * this.gain;
 		this.choked = 0;
-		const tilt = (0.8 + p.tone * 0.4) * (0.92 + vel * 0.1) * (1 - p.depth * 0.22);
+		const tilt = (0.8 + p.tone * 0.4) * (0.92 + vel * 0.1) * (1 - p.depth * 0.22) * (this.recipe.tilt ?? 1);
 		const [a, b, c, d] = this.air;
 		for (const f of this.air) f.reset();
 		a.set(kind.hp * tilt * 0.98, kind.hpq, sr);
@@ -642,6 +657,7 @@ class DrumVoice extends Voice {
 	renderKick(L, R, start, end) {
 		const low = this.engine.ctx.low;
 		const f = this.f[0];
+		const { gain } = this;
 		for (let i = start; i < end; i++) {
 			let y = 0;
 			const n = this.noise.next();
@@ -671,8 +687,8 @@ class DrumVoice extends Voice {
 				y += softClip(f.bp(this.lp2.lp(n)) * 26) * this.rumble * (1 - Math.min(1, wave * 1.2)) * 0.55;
 			}
 			this.t++;
-			L[i] += y * 0.7;
-			R[i] += y * 0.7;
+			L[i] += y * 0.7 * gain;
+			R[i] += y * 0.7 * gain;
 		}
 		this.amp = Math.max(this.click, this.knock, this.skin, this.rumble);
 		if (this.amp < 1e-4 && this.rumbleTarget <= 0) this.active = false;
@@ -943,24 +959,70 @@ export class DrumsEngine extends PolyEngine {
 		this.grain = new PaperGate(sr, 0x5eed);
 		// A short tail so the bus keeps running while hits ring out.
 		this.tail = Math.round(sr * 0.3);
+		// The rows that are not the kit's own: what was asked for, and ready to play.
+		this.asked = null;
+		this.pieces = new Array(8).fill(null);
+	}
+
+	get kitName() {
+		return KITS[this.params.style] ? this.params.style : 'deep';
+	}
+
+	setPieces(pieces) {
+		this.asked = pieces || null;
+		this.fitPieces();
+	}
+
+	paramsChanged() {
+		if (this.asked) this.fitPieces();
+	}
+
+	fitPieces() {
+		const own = this.kitName;
+		for (let row = 0; row < 8; row++) {
+			const piece = this.asked?.[row];
+			if (!piece) {
+				this.pieces[row] = null;
+				continue;
+			}
+			const kit = KITS[piece.kit] ? piece.kit : own;
+			const part = piece.kit ? piece.part : row;
+			this.pieces[row] = {
+				recipe: shapeRecipe(KITS[kit].rows[part], piece),
+				trim: piece.trim || (TRIMS.drums[kit]?.[part] ?? 1),
+				gain: pieceGain(piece.volume),
+				params: piece.hold ? { ...this.params, ...piece.hold } : this.params,
+			};
+		}
+	}
+
+	// Whether a closed hat shuts the open one: they do when they are one pair of plates.
+	closes(recipe) {
+		const open = this.pieces[OPEN_HAT];
+		const own = KITS[this.kitName].rows[OPEN_HAT];
+		if (!open && !this.pieces[CLOSED_HAT]) return own === recipe;
+		const plates = open ? open.recipe : own;
+		return plates.type === 'hat' && plates.open[1] > 0.1;
 	}
 
 	// The kick's note: the chosen palette degree within the octave above the base.
-	kickHz() {
+	kickHz(params = this.params) {
 		const palette = this.ctx.palette || [1];
-		const degree = Math.round(clamp(this.params.tune, 0, 5)) % palette.length;
+		const degree = Math.round(clamp(params.tune, 0, 5)) % palette.length;
 		return (this.ctx.base || 48) * indexValue(palette, degree);
 	}
 
 	// How the low end should move its oscillator for a kick of this kit.
 	kickRecipe() {
-		const p = this.params;
-		const r = (KITS[p.style] || KITS.deep).rows[KICK];
+		const piece = this.pieces[KICK];
+		const p = piece ? piece.params : this.params;
+		const r = piece ? piece.recipe : KITS[this.kitName].rows[KICK];
 		const punch = 0.6 + p.punch * 0.8;
 		// A deep kick begins its fall lower and slower, and stays longer.
 		const { depth } = p;
 		return {
-			freq: this.kickHz(),
+			freq: this.kickHz(p),
+			gain: piece ? piece.gain : 1,
 			drop: r.drop * punch * (1 - depth * 0.3),
 			dropTime: r.dropTime * (1 + depth * 0.35),
 			zap: r.zap * punch * (0.7 + p.tone * 0.6) * (1 - depth * 0.55),
