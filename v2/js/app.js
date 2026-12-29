@@ -7,7 +7,6 @@ import { Flow } from './flow.js';
 import { Recorder } from './audio/recorder.js';
 import { cleanComposition, clone, isDrums, changeBase, MAX_LAYERS, newLayer, LAYER_COLORS } from './state.js';
 import { generateComposition, generatePattern, evolvePattern, randomParams, pickEngine, roleOctave, fitRegister, temperOf, sidechainFor, STYLE_ORDER } from './generate.js';
-import { BASES } from './tuning.js';
 import { Rng } from './rng.js';
 import { encodeStored } from './share.js';
 import { saveCurrent, prefs, setPref } from './storage.js';
@@ -59,6 +58,11 @@ export class App {
 			for (const item of this.ahead) this.audio.prepare(item.comp, LATER);
 		});
 		this.lookAhead();
+	}
+
+	// The base every song made here stands on: the one on show.
+	get base() {
+		return this.comp.base;
 	}
 
 	subscribe(fn) {
@@ -227,13 +231,13 @@ export class App {
 
 	// --- Composition actions ---------------------------------------------------
 
-	// A whole new song, heard at once from its first beat, on a base of its own.
+	// A whole new song, heard at once from its first beat. The base stays.
 	async surprise() {
 		const turn = ++this.turn;
 		const starting = this.ensureAudio();
 		this.flow.surprised();
 		this.flow.played();
-		const at = this.ahead.findIndex((item) => item.style === this.style);
+		const at = this.ahead.findIndex((item) => item.style === this.style && item.comp.base === this.base);
 		const item = at >= 0 ? this.ahead.splice(at, 1)[0] : this.makeAhead();
 		await starting;
 		// Asked for again now that someone is waiting for it.
@@ -245,13 +249,13 @@ export class App {
 	}
 
 	makeAhead() {
-		const comp = cleanComposition(generateComposition(undefined, this.style, new Rng().pick(BASES)));
+		const comp = cleanComposition(generateComposition(undefined, this.style, this.base));
 		return { style: this.style, comp, mix: null };
 	}
 
-	// Keeps the next surprises ready, for the style on show.
+	// Keeps the next surprises ready, for the style and base on show.
 	lookAhead() {
-		this.ahead = this.ahead.filter((item) => item.style === this.style);
+		this.ahead = this.ahead.filter((item) => item.style === this.style && item.comp.base === this.base);
 		while (this.ahead.length < AHEAD) this.ahead.push(this.makeAhead());
 		for (const item of this.ahead) {
 			item.mix ||= this.mixer.measure(item.comp, LATER).catch(() => {});

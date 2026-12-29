@@ -11,7 +11,9 @@ import { generateComposition } from './generate.js';
 import { decode, payloadFromLocation, EarlierLink } from './share.js';
 import { loadCurrent } from './storage.js';
 
-const FIRST_SONG = { seed: 3, style: 'seeker' };
+// What someone new hears. It stands on 48 Hz, and so do their surprises until they
+// choose another base.
+const FIRST_SONG = { seed: 3, style: 'seeker', base: 48 };
 
 // Songs shared from the first SEEKER play on its own page, exactly as they always have.
 function openEarlier(payload) {
@@ -37,7 +39,7 @@ async function initialSong() {
 			// Fall through to a new song.
 		}
 	}
-	return { comp: generateComposition(FIRST_SONG.seed, FIRST_SONG.style), from: 'new' };
+	return { comp: generateComposition(FIRST_SONG.seed, FIRST_SONG.style, FIRST_SONG.base), from: 'new' };
 }
 
 function linkMessage(comp) {

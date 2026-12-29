@@ -7,7 +7,7 @@ A music studio that runs entirely in the browser. Press **✦ surprise** and hea
 ## Using it
 
 - **✦ surprise** writes a song and plays it from its first beat. The next two are always written, mixed, and waiting, so it answers at once. The style menu narrows it down; *seeker* is the house style: deep, long bars, a drone and slow air under one still chord, a sub, and now and then a few notes.
-- **The base** (48, 42, 36, or 32 Hz) is the tone everything is a harmonic of: pitches, tempos, echoes, and slow movements alike. Every surprise draws one of the four; choosing another moves the song that is playing onto it.
+- **The base** (48, 42, 36, or 32 Hz) is the tone everything is a harmonic of: pitches, tempos, echoes, and slow movements alike. It starts at 48, and surprises keep your choice.
 - **Form** lays the song out in sections. The dots on each layer choose where it plays. *Moves to* gives the sections a note each to stand on, such as 32 Hz and then 36, at one tempo, so the sections themselves play a slow melody; the kick and sub can stay on the first note or move along.
 - **Layers** loop at their own lengths, against bars of 3 to 9 beats, so patterns meet in a new way each time round.
 - **Space & mix** holds the reverb (room, plate, hall, void, mist, fog, depth, with a shimmer), the echo, swing, and loudness. *Distance* sets the notes behind the bed instead of in front of it, and *tide* lets the beds rise and recede over minutes.

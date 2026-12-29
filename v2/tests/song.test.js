@@ -13,7 +13,7 @@ import { drumRows } from '../js/instruments.js';
 
 const bare = (c) => JSON.stringify({ ...c, layers: c.layers.map(({ id, ...l }) => l) });
 
-test('a surprise stands on the base it is given and never leaves a layer empty', () => {
+test('surprises keep the chosen base and never leave a layer empty', () => {
 	let odd = 0;
 	const count = 1200;
 	for (let i = 0; i < count; i++) {
