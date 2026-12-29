@@ -21,6 +21,11 @@ const SHAPES = {
 	sub: (n) => [0, 1, 0.42, 0.17, 0.09, 0.05, 0.025][n],
 	throat: (n) => (n <= 14 ? n ** -0.9 : 0),
 	far: (n) => (n <= 12 ? n ** -1.6 : 0),
+	// The bed of the music this instrument follows: harmonics that fall slowly.
+	strand: (n) => (n <= 16 ? n ** -0.75 : 0),
+	hollow: (n) => (n <= 15 ? (n % 2 ? n ** -0.8 : 0.1 / n) : 0),
+	octaves: (n) => ({ 1: 1, 2: 0.62, 3: 0.09, 4: 0.36, 8: 0.15 })[n] || 0,
+	lamp: (n) => ({ 1: 1, 2: 0.5, 5: 0.36 })[n] || 0,
 	line: (n) => [0, 0.9, 0.31, 0.24, 0.08, 0.063, 0.027, 0.018, 0.009, 0.007][n],
 };
 

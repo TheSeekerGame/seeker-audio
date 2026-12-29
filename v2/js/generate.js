@@ -9,17 +9,20 @@ import { Rng, randomSeed } from './rng.js';
 import { MOODS, moodById } from './moods.js';
 import { normalizePalette, nearestTempo, isValidTempo, tempoBpm, indexFrequency, FUNDAMENTAL_HZ } from './tuning.js';
 import { INSTRUMENTS, EFFECTS, drumRows } from './instruments.js';
-import { newComposition, newLayer, newEffect, cleanPattern, cleanComposition, LAYER_COLORS, MAX_LAYERS, MAX_STEPS, isDrums, clone, newId } from './state.js';
+import { moodFor, newComposition, newLayer, newEffect, cleanPattern, cleanComposition, LAYER_COLORS, MAX_LAYERS, MAX_STEPS, isDrums, clone, newId } from './state.js';
 import { buildChord, chooseProgression, harmonyContext } from './harmony.js';
-import { drumPattern, kickBeats, percPattern, arpPattern, callPattern, bassPattern, addSlides, chordPattern, rattlePattern, tidePattern, steppingBass, phrasePattern, closerPhrase, lonePattern, groundPattern, settledPattern, hazePattern, flawPattern, slotsPattern, omenPattern, withoutTones } from './patterns.js';
-import { STYLES, STYLE_ORDER, ROLE_ENGINES, ROLE_SOUND, STYLE_SOUND, BASS_SOUND, ROLE_EFFECTS, STYLE_EFFECTS, STILL_EFFECTS, GROUNDS, SILKEN, RATTLE_MODES, RATTLE_SOUND } from './styles.js';
+import { drumPattern, kickBeats, percPattern, arpPattern, callPattern, bassPattern, addSlides, chordPattern, rattlePattern, tidePattern, steppingBass, phrasePattern, closerPhrase, lonePattern, groundPattern, settledPattern, hazePattern, flawPattern, hangingPattern, enteringPattern, slotsPattern, omenPattern, withoutTones } from './patterns.js';
+import { STYLES, STYLE_ORDER, ROLE_ENGINES, ROLE_SOUND, STYLE_SOUND, BASS_SOUND, ROLE_EFFECTS, STYLE_EFFECTS, STILL_EFFECTS, GROUNDS, SILKEN, RATTLE_MODES, RATTLE_SOUND, TEMPERS, LIT, LIGHT } from './styles.js';
 
 export { STYLES, STYLE_ORDER };
 
 // V1's site made versions 1 and 2. Version 3 is kept whole in gen3/, and versions 4
 // and 5 in gen5/, for their links. Version 6 is about how little happens: a ground that
-// moves slowly, air, and once in a while a few notes from far away.
-export const GENERATOR_VERSION = 6;
+// moves slowly, air, and once in a while a few notes from far away. Version 7 is the same
+// generator with one more question at the start: how dark the song is. Where the answer
+// is `dark`, it writes what version 6 would; asked for version 6 it never asks, so those
+// links need no copy. Whatever changes a song from here on must leave both as they are.
+export const GENERATOR_VERSION = 7;
 
 const round2 = (x) => Math.round(x * 100) / 100;
 
@@ -44,7 +47,13 @@ function drawHats(rng, depth) {
 	return rng.chance(depth[1] > 0.5 ? 0.8 : 0.5) ? { smooth: [0.55, 1], width: [0.72, 0.92] } : { smooth: [0, 0] };
 }
 
-export function randomParams(engine, rng, role, styleId) {
+// The temper of a song at hand: what its palette says.
+export function temperOf(comp) {
+	const mood = moodFor(comp.palette)?.id;
+	return ['open', 'amber', 'clear'].includes(mood) ? TEMPERS[mood] : null;
+}
+
+export function randomParams(engine, rng, role, styleId, temper = null) {
 	const out = {};
 	let ranges = { ...(ROLE_SOUND[engine]?.[role] || {}), ...(STYLE_SOUND[engine]?.[styleId] || {}) };
 	// A style's short stabs are for its chords; its drones keep their long swells.
@@ -62,6 +71,8 @@ export function randomParams(engine, rng, role, styleId) {
 		const mode = rng.weighted(RATTLE_MODES);
 		ranges = { ...ranges, ...RATTLE_SOUND[mode], mode: [[mode, 1]] };
 	}
+	if (temper) ranges = { ...ranges, ...(LIT[engine]?.[role] || {}) };
+	if (temper && engine === 'strand') ranges = { ...ranges, tone: temper.tones[role], color: temper.light };
 	for (const param of INSTRUMENTS[engine].params) out[param.id] = drawParam(param, rng, ranges[param.id]);
 	return out;
 }
@@ -104,8 +115,22 @@ function impliedChord(comp, rng) {
 	return buildChord(comp.palette, 0, 3, rng);
 }
 
+// The rows of a chord given as harmonics; those the palette does not have are left out.
+const rowsOf = (palette, harmonics) => harmonics.map((x) => palette.indexOf(x)).filter((i) => i >= 0);
+
+// What a temper plays differently; everything else is as it is in the dark.
+function litPattern(role, h, rng, style) {
+	if (role === 'drone') return enteringPattern(h, rng, h.ground);
+	if (role !== 'chords') return null;
+	const kind = rng.weighted(style?.chords || [['settled', 1]]);
+	if (kind === 'dub' || (kind === 'slots' && rng.chance(0.4))) return null;
+	return hangingPattern(h, rng, h.chord);
+}
+
 function patternFor(role, h, rng, style, { entry = null, engine = null, params = null } = {}) {
 	const slow = !!style?.slow;
+	const lit = h.ground && litPattern(role, h, rng, style);
+	if (lit) return lit;
 	switch (role) {
 		case 'drums': {
 			const pattern = drumPattern(rng, h.meter !== 4 ? 'seeker' : rng.weighted(style?.grooves || [['deep', 3], ['four', 1], ['minimal', 1]]), h.meter);
@@ -126,7 +151,7 @@ function patternFor(role, h, rng, style, { entry = null, engine = null, params =
 		case 'texture':
 			if (entry?.calm || engine === 'motes') return flawPattern(h, rng, slow ? { every: [6, 15] } : {});
 			if (engine === 'omen') return omenPattern(h, rng);
-			if (entry?.far || engine === 'sheet' || engine === 'call') return lonePattern(h, rng, { every: [17, 42], hold: engine === 'sheet' ? [6, 12] : [4, 8] });
+			if (entry?.far || engine === 'sheet' || engine === 'call' || (engine === 'bells' && h.ground)) return lonePattern(h, rng, { every: [17, 42], hold: engine === 'sheet' ? [6, 12] : [4, 8] });
 			return hazePattern(h, rng);
 		case 'rattle':
 			return rattlePattern(h, rng, { steady: ['paper', 'shadow'].includes(params?.mode) });
@@ -141,8 +166,10 @@ function patternFor(role, h, rng, style, { entry = null, engine = null, params =
 
 export function generatePattern(comp, layer, rng = new Rng(), styleId = comp.style) {
 	const role = layer.engine === 'drums' ? 'drums' : layer.engine === 'perc' ? 'perc' : layer.role;
-	const chord = role === 'chords' ? buildChord(comp.palette, 0, rng.pick([3, 3, 4]), rng) : impliedChord(comp, rng);
+	const temper = temperOf(comp);
+	const chord = temper && role === 'chords' ? rowsOf(comp.palette, rng.weighted(temper.chords)).sort((a, b) => a - b) : role === 'chords' ? buildChord(comp.palette, 0, rng.pick([3, 3, 4]), rng) : impliedChord(comp, rng);
 	const h = harmonyContext(comp.palette, chord, styleId, rng);
+	if (temper) h.ground = rowsOf(comp.palette, rng.weighted(temper.ground));
 	h.meter = comp.meter || 4;
 	h.bpm = tempoBpm(comp.tempo, comp.base);
 	const drums = comp.layers.find((l) => l.engine === 'drums' && l !== layer);
@@ -164,11 +191,11 @@ export function generatePattern(comp, layer, rng = new Rng(), styleId = comp.sty
 // shift, sits where its role is heard well.
 const REGISTER = { bass: [28, 400], drone: [55, 800], chords: [110, 1500], arp: [130, 2600], melody: [170, 2800], texture: [130, 2600] };
 
-export function fitRegister(comp, layer) {
+export function fitRegister(comp, layer, temper = temperOf(comp)) {
 	if (isDrums(layer) || !layer.pattern.notes.length || layer.engine === 'rattle') return layer;
 	const n = comp.palette.length;
 	const shifts = layer.follow ? comp.harmony : [0];
-	const [low, high] = REGISTER[layer.role] || [40, 4200];
+	const [low, high] = temper?.register[layer.role] || REGISTER[layer.role] || [40, 4200];
 	const range = (octave) => {
 		let lo = Infinity;
 		let hi = 0;
@@ -213,7 +240,8 @@ export function roleOctave(role, root) {
 	}
 }
 
-export function pickEngine(role, rng, styleId) {
+export function pickEngine(role, rng, styleId, temper = null) {
+	if (temper?.engines[role]) return rng.weighted(temper.engines[role]);
 	const entry = STYLES[styleId]?.layers.find((l) => l.role === role);
 	return rng.weighted(entry?.engines || ROLE_ENGINES[role] || ROLE_ENGINES.melody);
 }
@@ -400,12 +428,24 @@ export function pickStyle(rng) {
 	return rng.weighted(STYLE_ORDER.map((id) => [id, STYLES[id].weight]));
 }
 
-export function generateComposition(seed = randomSeed(), styleId = null, base = FUNDAMENTAL_HZ) {
+// A style's layers under a temper: other instruments, nothing that leans in backwards,
+// and fewer guests.
+function litLayers(layers, temper) {
+	return layers.filter((e) => e.engines[0][0] !== 'omen').map((e) => {
+		if (e.calm) return e;
+		if (e.role === 'texture' && (e.far || e.engines[0][0] === 'sheet')) return { ...e, far: true, p: e.p * 0.7, engines: temper.engines.guest };
+		// The chord is what makes the temper, so it is nearly always there.
+		return temper.engines[e.role] ? { ...e, p: e.role === 'chords' ? Math.max(e.p, 0.92) : e.p, engines: temper.engines[e.role] } : e;
+	});
+}
+
+export function generateComposition(seed = randomSeed(), styleId = null, base = FUNDAMENTAL_HZ, version = GENERATOR_VERSION) {
 	const rng = new Rng(seed);
 	const drawn = pickStyle(rng);
 	const style = STYLES[styleId] || STYLES[drawn];
 	const comp = newComposition(base);
-	const mood = moodById(rng.weighted(style.moods)) || MOODS[0];
+	const temper = version > 6 ? TEMPERS[rng.weighted(LIGHT[style.id] || LIGHT.usual)] || null : null;
+	const mood = moodById(rng.weighted(temper?.moods || style.moods)) || MOODS[0];
 	comp.mood = mood.id;
 	comp.palette = normalizePalette(mood.harmonics);
 	comp.root = rng.weighted(style.roots);
@@ -415,26 +455,30 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 	comp.meter = style.meters ? rng.weighted(style.meters) : 4;
 	comp.swing = style.swing ? round2(rng.range(style.swing[0], style.swing[1])) : 0;
 	comp.style = style.id;
-	comp.origin = { v: GENERATOR_VERSION, seed: seed >>> 0, style: STYLES[styleId] ? styleId : null, base: comp.base };
+	comp.origin = { v: version, seed: seed >>> 0, style: STYLES[styleId] ? styleId : null, base: comp.base };
 	comp.name = randomName(rng);
 
-	const chord = buildChord(comp.palette, 0, rng.pick([3, 3, 4]), rng);
+	const chord = temper ? rowsOf(comp.palette, rng.weighted(temper.chords)).sort((a, b) => a - b) : buildChord(comp.palette, 0, rng.pick([3, 3, 4]), rng);
 	const h = harmonyContext(comp.palette, chord, style.id, rng);
+	if (temper) h.ground = rowsOf(comp.palette, rng.weighted(temper.ground));
 	h.meter = comp.meter;
 	h.bpm = tempoBpm(comp.tempo, comp.base);
 	comp.harmony = chooseProgression(comp.palette, chord, rng.weighted(style.bars), rng);
 
-	const chosen = style.layers.filter((entry) => rng.chance(entry.p));
-	for (const entry of style.layers) {
+	const entries = temper ? litLayers(style.layers, temper) : style.layers;
+	const chosen = entries.filter((entry) => rng.chance(entry.p));
+	for (const entry of entries) {
 		if (chosen.length >= 4) break;
 		if (!chosen.includes(entry)) chosen.push(entry);
 	}
-	chosen.sort((a, b) => style.layers.indexOf(a) - style.layers.indexOf(b));
+	chosen.sort((a, b) => entries.indexOf(a) - entries.indexOf(b));
 	// A rattle needs a sub to shake it.
 	const list = chosen.filter((e) => e.role !== 'rattle' || chosen.some((x) => x.role === 'bass'));
 	// Room to breathe: one layer too many is left out, wherever it stands.
 	while (list.length > MOST) list.splice(rng.int(3, list.length - 1), 1);
 
+	// What the song sounds in: the style's own, or the temper's.
+	const room = temper || style;
 	const used = new Set();
 	const calm = new Set();
 	let phrase = null;
@@ -444,14 +488,15 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 		const fresh = entry.engines.filter(([e]) => !used.has(e));
 		const again = rng.weighted(fresh.length ? fresh : entry.engines);
 		if (used.has(engine) && fresh.length) engine = again;
-		used.add(engine);
+		// Strands of different tones are different enough.
+		if (engine !== 'strand') used.add(engine);
 		const { role } = entry;
 		const layer = newLayer(engine, role, index % LAYER_COLORS.length);
 		layer.octave = roleOctave(role, comp.root);
 		// Without a sub the ground itself goes down to the base.
 		const floor = engine === 'abyss' && !list.some((e) => e.role === 'bass');
 		if (floor) layer.octave--;
-		layer.params = randomParams(engine, rng, role, style.id);
+		layer.params = randomParams(engine, rng, role, style.id, temper);
 		const pattern = patternFor(role, h, rng, style, { entry, engine, params: layer.params });
 		if (role === 'drums') h.kicks = kickBeats(pattern);
 		if (engine === 'bass' && layer.params.glide > 0.001) addSlides(pattern, rng);
@@ -463,9 +508,11 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 		const still = rng.chance(0.3);
 		if ((role === 'chords' || role === 'arp') && comp.harmony.length > 1 && still) layer.follow = false;
 		layer.volume = round2(0.75 * rng.range(0.94, 1.05));
+		// Nearer the light the soft voices have more in front of them.
+		if (temper && role === 'melody' && ['drift', 'wind', 'bells'].includes(engine)) layer.volume = round2(layer.volume * 1.25);
 		layer.pan = round2(ROLE_PAN[role] * (rng.chance(0.5) ? 1 : -1) + (role === 'bass' || role === 'drums' || role === 'rattle' ? 0 : rng.range(-0.1, 0.1)));
 		const share = { bass: 0.12, drums: 0.4, perc: 0.95, rattle: 0.45, drone: 0.9 }[role] ?? 1;
-		layer.space = round2(Math.min(1, rng.range(style.space[0], style.space[1]) * share));
+		layer.space = round2(Math.min(1, rng.range(room.space[0], room.space[1]) * share));
 		const echo = { melody: [0.15, 0.5], arp: [0.15, 0.5], perc: [0, 0.35], chords: [0, 0.15], texture: [0, 0.2] }[role];
 		const thrown = rng.next();
 		layer.echo = echo ? round2(echo[0] + (echo[1] - echo[0]) * thrown) : 0;
@@ -477,7 +524,7 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 			layer.echo = round2(rng.range(0.35, 0.65));
 		}
 		addEffects(layer, rng, style.id);
-		if (!floor) fitRegister(comp, layer);
+		if (!floor) fitRegister(comp, layer, temper);
 		comp.layers.push(layer);
 	});
 
@@ -494,16 +541,16 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 	const extra = kit && comp.layers.length < MOST + 1 && rng.chance(0.75) ? looseKit(kit, comp.layers.length % LAYER_COLORS.length) : null;
 	if (extra) comp.layers.splice(comp.layers.indexOf(kit) + 1, 0, extra);
 	shapeSong(comp, rng, style, { calm, extra, closer, phrase });
-	const kind = rng.weighted(style.spaces);
+	const kind = rng.weighted(room.spaces);
 	comp.space = {
 		kind,
-		size: round2(rng.range(style.space[0] - 0.1, style.space[1])),
-		tone: round2(kind === 'depth' ? rng.range(0.5, 0.8) : rng.range(0.32, 0.55)),
-		shimmer: rng.chance(0.5) ? round2(rng.range(style.shimmer[0], style.shimmer[1])) : 0,
+		size: round2(rng.range(room.space[0] - 0.1, room.space[1])),
+		tone: round2(temper ? rng.range(temper.tone[0], temper.tone[1]) : kind === 'depth' ? rng.range(0.5, 0.8) : rng.range(0.32, 0.55)),
+		shimmer: rng.chance(0.5) ? round2(rng.range(room.shimmer[0], room.shimmer[1])) : 0,
 		// A room this long should not step back from every sound.
 		clear: round2(kind === 'depth' ? rng.range(0.12, 0.35) : rng.range(0.35, 0.75)),
-		far: round2(rng.range(style.far?.[0] ?? 0.65, style.far?.[1] ?? 1)),
-		tide: round2(rng.range(style.tide[0], style.tide[1])),
+		far: round2(rng.range(room.far?.[0] ?? 0.65, room.far?.[1] ?? 1)),
+		tide: round2(rng.range(room.tide[0], room.tide[1])),
 	};
 	comp.echo = {
 		time: rng.weighted([[1, 2], [2, 3], [3, 2.5], [4, 1], [5, 0.7]]),

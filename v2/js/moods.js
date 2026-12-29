@@ -62,6 +62,24 @@ export const MOODS = [
 		harmonics: [1, 9, 19, 3, 7],
 		about: 'five tones that rub and part: 1, 9/8, 19/16, 3/2, 7/4',
 	},
+	{
+		id: 'open',
+		name: 'open',
+		harmonics: [1, 9, 21, 3, 7],
+		about: 'a chord left hanging, neither sad nor sweet: 1, 9/8, 21/16, 3/2, 7/4',
+	},
+	{
+		id: 'amber',
+		name: 'amber',
+		harmonics: [1, 9, 5, 3, 7],
+		about: 'the first harmonics of one low note: warm and at rest',
+	},
+	{
+		id: 'clear',
+		name: 'clear',
+		harmonics: [1, 9, 21, 3, 27],
+		about: 'fifths over fifths and no third: cold air, a wide view',
+	},
 ];
 
 export const DEFAULT_MOOD = 'seeker';

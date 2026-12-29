@@ -482,6 +482,131 @@ export const STYLES = {
 	},
 };
 
+// --- Light -------------------------------------------------------------------------
+
+// How dark a song is. Every style was written for the dark: far, breathing, haunted. A
+// temper keeps the style's drums, bass, pace, and sections, and changes what hangs over
+// them: which chord, what it is made of, how near it is, and in what room. Nothing here
+// has a throat or comes backwards.
+//
+//   chords    the bed, as harmonics; ground: the drone, in the order its tones arrive
+//   register  where a role is heard, in Hz
+//   engines   what plays each role; sound: ranges over the usual ones
+export const TEMPERS = {
+	// After the music this instrument follows: a chord left hanging, 8 : 10.5 : 12, with
+	// 7 and 6 under it. No third, so it is neither sad nor sweet. Its few notes may touch
+	// the minor third in passing.
+	open: {
+		moods: E(['open', 3], ['seeker', 1.3]),
+		chords: E([[1, 21, 3], 5], [[1, 21, 3, 7], 2.5], [[1, 3, 7], 1.5], [[1, 9, 3, 7], 1]),
+		ground: E([[3, 7], 3], [[1, 3], 2.5], [[1, 7, 3], 2.5], [[7, 1], 1.5]),
+		register: { chords: [235, 1700], drone: [125, 900], texture: [240, 2200], melody: [240, 2400] },
+		engines: {
+			drone: E(['strand', 6], ['spectra', 2], ['matter', 1]),
+			chords: E(['strand', 7], ['spectra', 2], ['matter', 0.8]),
+			texture: E(['strand', 4], ['ether', 1.5], ['spectra', 1.5], ['matter', 0.8]),
+			melody: E(['strand', 6], ['line', 2], ['drift', 1.2], ['wind', 0.6]),
+			guest: E(['strand', 3], ['sheet', 1]),
+		},
+		tones: { drone: E(['strands', 5], ['hollow', 2]), chords: E(['strands', 6], ['hollow', 1.5], ['glass', 1]), texture: E(['glass', 3], ['strands', 2], ['hollow', 1]), melody: E(['lamp', 6], ['glass', 1]) },
+		light: [0.5, 0.78],
+		spaces: E(['hall', 4], ['plate', 1.5], ['mist', 2], ['fog', 2]),
+		space: [0.42, 0.68],
+		tone: [0.48, 0.72],
+		shimmer: [0, 0.18],
+		far: [0.3, 0.6],
+		tide: [0.05, 0.25],
+	},
+	// The first harmonics of one low note, close and round.
+	amber: {
+		// The major third is for a few songs, and mostly for their notes: it is easily sweet.
+		moods: E(['open', 3], ['amber', 2]),
+		chords: E([[1, 3, 7], 3], [[1, 3, 7, 9], 3], [[1, 7, 9], 1.5], [[1, 5, 3, 7], 1]),
+		ground: E([[1, 3], 5], [[1, 7], 1], [[1], 1.5]),
+		register: { chords: [145, 1250], drone: [75, 640], texture: [200, 1700], melody: [200, 1900] },
+		engines: {
+			drone: E(['spectra', 3], ['strand', 3.5], ['matter', 2], ['abyss', 1.2]),
+			chords: E(['strand', 5], ['spectra', 3], ['matter', 1.5], ['drift', 1.5]),
+			texture: E(['strand', 2.5], ['ether', 2], ['matter', 1.5], ['spectra', 1]),
+			melody: E(['line', 4], ['strand', 3], ['wind', 1.5], ['drift', 1.5]),
+			guest: E(['strand', 3], ['drift', 1.5]),
+		},
+		tones: { drone: E(['hollow', 4], ['strands', 2]), chords: E(['hollow', 5], ['strands', 2.5]), texture: E(['hollow', 2], ['glass', 2]), melody: E(['lamp', 4], ['hollow', 2]) },
+		light: [0.38, 0.62],
+		spaces: E(['hall', 4], ['plate', 2], ['room', 1], ['fog', 1.5]),
+		space: [0.36, 0.6],
+		tone: [0.42, 0.64],
+		shimmer: [0, 0.12],
+		far: [0.25, 0.5],
+		tide: [0.05, 0.25],
+	},
+	// Fifths over fifths, high and wide: early morning.
+	clear: {
+		moods: E(['clear', 3], ['fifths', 1]),
+		chords: E([[1, 9, 3], 3], [[1, 3, 27], 2], [[1, 21, 3], 1.5], [[1, 9, 3, 27], 2]),
+		ground: E([[1, 3], 4], [[3, 1], 1.5], [[1, 9], 1]),
+		register: { chords: [270, 1900], drone: [125, 900], texture: [330, 2600], melody: [300, 2700] },
+		engines: {
+			drone: E(['strand', 4], ['spectra', 2], ['overtones', 1.5], ['matter', 1]),
+			chords: E(['strand', 6], ['spectra', 2.5], ['matter', 1.5]),
+			texture: E(['strand', 3], ['spectra', 2.5], ['ether', 2]),
+			melody: E(['strand', 5], ['line', 2.5], ['bells', 1.5], ['drift', 1]),
+			guest: E(['strand', 2.5], ['bells', 1.5], ['sheet', 1]),
+		},
+		tones: { drone: E(['strands', 3], ['hollow', 2], ['glass', 1]), chords: E(['glass', 4], ['strands', 3]), texture: E(['glass', 4], ['strands', 1]), melody: E(['lamp', 4], ['glass', 2.5]) },
+		light: [0.52, 0.8],
+		spaces: E(['mist', 3], ['hall', 3], ['plate', 2]),
+		space: [0.45, 0.72],
+		tone: [0.52, 0.76],
+		shimmer: [0.08, 0.4],
+		far: [0.3, 0.6],
+		tide: [0.08, 0.32],
+	},
+};
+
+// Ranges a temper lays over an instrument's own, by role. `light` in a temper is the
+// brightness of its strands.
+export const LIT = {
+	strand: {
+		drone: { spread: [0.25, 0.65], motion: [0.2, 0.6], settle: [0, 0.2], attack: [1.5, 4], release: [4, 9], width: [0.6, 0.95] },
+		chords: { spread: [0.25, 0.7], motion: [0.15, 0.55], settle: [0, 0.2], attack: [1.2, 4], release: [4, 9], width: [0.7, 1] },
+		texture: { spread: [0.3, 0.75], motion: [0.3, 0.8], settle: [0, 0.35], attack: [2, 5], release: [5, 10], width: [0.8, 1] },
+		// Four tenths of a second to arrive, and then its highest partial leaves first.
+		melody: { spread: [0.1, 0.4], motion: [0.05, 0.3], settle: [0.4, 0.85], attack: [0.22, 0.75], release: [2.4, 5.5], width: [0.6, 0.95] },
+	},
+	spectra: {
+		drone: { source: E(['organum', 4], ['deep', 2.5], ['voices', 1]), color: [0.15, 0.5], cutoff: [0.35, 0.58] },
+		chords: { source: E(['organum', 4], ['air', 2], ['deep', 2], ['aurora', 1]), color: [0.2, 0.6], cutoff: [0.38, 0.62], attack: [1.5, 4] },
+		texture: { source: E(['air', 3], ['aurora', 3], ['organum', 1]), color: [0.25, 0.65], cutoff: [0.4, 0.65] },
+	},
+	matter: {
+		drone: { material: E(['stone', 3], ['gut', 3], ['glass', 1]), color: [0.25, 0.55], air: [0.05, 0.3] },
+		chords: { material: E(['glass', 3], ['gut', 3], ['stone', 2]), color: [0.3, 0.62], air: [0.05, 0.3], attack: [2, 5] },
+		texture: { material: E(['glass', 3], ['wind', 1.5]), color: [0.25, 0.6], air: [0.1, 0.45] },
+	},
+	drift: {
+		chords: { color: [0.4, 0.72], breath: [0, 0.12], ghost: [0, 0.12], sink: [0.1, 0.4], attack: [2, 5] },
+		melody: { color: [0.4, 0.7], breath: [0, 0.1], ghost: [0, 0.15], attack: [0.5, 1.6], release: [4, 9] },
+		texture: { color: [0.4, 0.7], breath: [0, 0.15], ghost: [0.1, 0.35] },
+	},
+	line: { melody: { voice: E(['whistle', 3], ['hum', 3], ['gut', 1.5], ['reed', 1]), color: [0.25, 0.6], air: [0.08, 0.35], slide: [0.15, 0.5] } },
+	overtones: { drone: { tone: [0.25, 0.55] } },
+	bells: { melody: { material: E(['glass', 3], ['bowl', 3], ['prism', 1]), exciter: E(['bow', 1]), tone: [0.3, 0.6] }, texture: { material: E(['glass', 3], ['bowl', 3]), exciter: E(['bow', 1]) } },
+};
+
+// How often each style is dark, and how often it is not. The dark stays the most
+// common single one everywhere.
+const HALF = E(['dark', 50], ['open', 25], ['amber', 14], ['clear', 11]);
+export const LIGHT = {
+	seeker: E(['dark', 36], ['open', 34], ['amber', 16], ['clear', 14]),
+	ambient: E(['dark', 62], ['open', 16], ['amber', 8], ['clear', 14]),
+	cinematic: E(['dark', 66], ['open', 16], ['amber', 6], ['clear', 12]),
+	neuro: E(['dark', 62], ['open', 24], ['amber', 6], ['clear', 8]),
+	lofi: E(['dark', 34], ['open', 20], ['amber', 34], ['clear', 12]),
+	house: E(['dark', 36], ['open', 24], ['amber', 26], ['clear', 14]),
+	usual: HALF,
+};
+
 // Share links store a style by its name, so this order is only the menu's.
 export const STYLE_ORDER = ['seeker', 'ambient', 'deep', 'techno', 'orbit', 'minimal', 'cinematic', 'chime', 'lofi', 'pulse', 'house', 'dnb', 'neuro', 'breakcore'];
 

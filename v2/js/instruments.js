@@ -402,10 +402,24 @@ export const INSTRUMENTS = {
 			p('far', 'distance', 0, 1, 0.7, { rand: [0.5, 0.95] }),
 		],
 	},
+	strand: {
+		name: 'strand',
+		about: 'a few bright copies of one tone, each ear its own: wide, open, and still',
+		params: [
+			choice('tone', 'tone', ['strands', 'hollow', 'glass', 'lamp'], 'strands', { main: true, randWeights: [4, 2, 2, 1.5] }),
+			p('color', 'brightness', 0, 1, 0.6, { main: true, rand: [0.42, 0.78] }),
+			p('spread', 'spread', 0, 1, 0.45, { main: true, rand: [0.2, 0.7] }),
+			p('motion', 'motion', 0, 1, 0.35, { main: true, rand: [0.15, 0.6] }),
+			p('settle', 'settle', 0, 1, 0.12, { rand: [0, 0.3] }),
+			p('attack', 'swell', 0.02, 12, 2.5, { curve: 'exp', unit: 's', rand: [1.2, 5] }),
+			p('release', 'leave', 0.1, 16, 5, { curve: 'exp', unit: 's', rand: [3, 9] }),
+			p('width', 'width', 0, 1, 0.8, { rand: [0.6, 1] }),
+		],
+	},
 };
 
 // New instruments go at the end: share links store one by its position here.
-export const INSTRUMENT_ORDER = ['bells', 'strings', 'keys', 'pluck', 'spectra', 'overtones', 'pad', 'bass', 'wind', 'drums', 'perc', 'cloud', 'rattle', 'matter', 'line', 'felt', 'motes', 'bloom', 'abyss', 'drift', 'call', 'sheet', 'ether', 'omen'];
+export const INSTRUMENT_ORDER = ['bells', 'strings', 'keys', 'pluck', 'spectra', 'overtones', 'pad', 'bass', 'wind', 'drums', 'perc', 'cloud', 'rattle', 'matter', 'line', 'felt', 'motes', 'bloom', 'abyss', 'drift', 'call', 'sheet', 'ether', 'omen', 'strand'];
 
 // A knob position in [0, 1] for a value, following the parameter's curve.
 export function toNorm(param, value) {

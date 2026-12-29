@@ -101,7 +101,7 @@ test('links from earlier generators still bring back their songs', async () => {
 	}
 });
 
-test('links from generators 4 and 5 still bring back their songs', async () => {
+test('links from generators 4, 5, and 6 still bring back their songs', async () => {
 	const shape = (c) => JSON.stringify({ p: c.palette, r: c.root, t: c.tempo, m: c.meter, h: c.harmony, f: c.form, s: { ...c.space, far: undefined, tide: undefined }, e: c.echo, l: c.layers.map(({ id, ...x }) => x) });
 	for (const [link, hash] of [
 		['g4.0-32.87.3ws0', '43f748361e66'],
@@ -115,6 +115,13 @@ test('links from generators 4 and 5 still bring back their songs', async () => {
 		['g5.6-32.25.9i0e', '9e0448e1a109'],
 		['g5.x.39u.yvqe', 'e5303b424f6c'],
 		['g5.11-36.rj.wf75', '5149eb47d189'],
+		['g6.0-42.jh.uimt', '61f174751619'],
+		['g6.0-36.ya.bz9z', 'd12b79279056'],
+		['g6.1-42.2g.u72k', '37f89ee74e0e'],
+		['g6.x.70s.65xs', '4142697659b6'],
+		['g6.2-32.ff.1l7l', '0765d9a4c212'],
+		['g6.6-42.16.b19s', '22827d3c9323'],
+		['g6.12-36.601.thke', 'fb85298156cf'],
 	]) {
 		const c = await decode(link);
 		assert.ok(!c.outdated, link);
@@ -178,6 +185,28 @@ test('with drums, sections differ and something changes at nearly every line', (
 		for (const role of ['drums', 'bass', 'drone']) assert.ok(c.layers.some((l) => l.role === role && l.sections & 1), role);
 	}
 	assert.ok(changed / lines > 0.95, `${changed} of ${lines}`);
+});
+
+test('some songs are dark and some are not, and the light ones have nothing that haunts', () => {
+	const light = new Set(['open', 'amber', 'clear', 'fifths']);
+	for (const [style, least, most] of [['seeker', 0.45, 0.7], ['deep', 0.35, 0.62], ['ambient', 0.25, 0.5]]) {
+		let lit = 0;
+		for (let i = 0; i < 600; i++) {
+			const c = generateComposition(i * 911 + 1, style, BASES[i % 4]);
+			if (!['open', 'amber', 'clear'].includes(c.mood)) {
+				if (light.has(c.mood)) lit += 0.5;
+				continue;
+			}
+			lit++;
+			for (const l of c.layers) assert.ok(!['omen', 'call'].includes(l.engine), `${l.engine} in a light ${style}`);
+			assert.ok(c.space.far <= 0.6 && c.space.tide <= 0.35);
+			// The ground never brings a third of its own.
+			for (const l of c.layers) if (l.role === 'drone') for (const x of l.pattern.notes) assert.ok(![5, 19].includes(c.palette[((x[1] % c.palette.length) + c.palette.length) % c.palette.length]));
+		}
+		assert.ok(lit / 600 > least && lit / 600 < most, `${style}: ${lit} of 600`);
+	}
+	// Asked for version 6, none of them is.
+	for (let i = 0; i < 300; i++) assert.ok(!['open', 'amber', 'clear'].includes(generateComposition(i, null, 42, 6).mood));
 });
 
 test('a new pattern for the loose half of a kit brings no second kick', () => {

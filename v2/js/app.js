@@ -6,7 +6,7 @@ import { Mixer, LATER } from './audio/mixer.js';
 import { Flow } from './flow.js';
 import { Recorder } from './audio/recorder.js';
 import { cleanComposition, clone, isDrums, changeBase, MAX_LAYERS, newLayer, LAYER_COLORS } from './state.js';
-import { generateComposition, generatePattern, evolvePattern, randomParams, pickEngine, roleOctave, fitRegister, sidechainFor, STYLE_ORDER } from './generate.js';
+import { generateComposition, generatePattern, evolvePattern, randomParams, pickEngine, roleOctave, fitRegister, temperOf, sidechainFor, STYLE_ORDER } from './generate.js';
 import { Rng } from './rng.js';
 import { encodeStored } from './share.js';
 import { saveCurrent, prefs, setPref } from './storage.js';
@@ -294,10 +294,11 @@ export class App {
 		const rng = new Rng();
 		const used = new Set(this.comp.layers.map((l) => l.color));
 		const color = [...LAYER_COLORS.keys()].find((c) => !used.has(c)) ?? this.comp.layers.length % LAYER_COLORS.length;
-		const engine = pickEngine(role, rng, this.comp.style);
+		const temper = temperOf(this.comp);
+		const engine = pickEngine(role, rng, this.comp.style, temper);
 		const layer = newLayer(engine, role, color);
 		layer.octave = roleOctave(role, this.comp.root);
-		layer.params = randomParams(engine, rng, role, this.comp.style);
+		layer.params = randomParams(engine, rng, role, this.comp.style, temper);
 		layer.sidechain = sidechainFor(this.comp, role, rng);
 		this.change((comp) => {
 			layer.pattern = generatePattern(comp, layer, rng);
@@ -326,7 +327,7 @@ export class App {
 	newSound(index = this.selected) {
 		const layer = this.comp.layers[index];
 		if (!layer) return;
-		this.change(() => (layer.params = randomParams(layer.engine, new Rng(), layer.role, this.comp.style)));
+		this.change(() => (layer.params = randomParams(layer.engine, new Rng(), layer.role, this.comp.style, temperOf(this.comp))));
 	}
 
 	setEngine(index, engine) {

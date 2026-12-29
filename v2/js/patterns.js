@@ -782,6 +782,22 @@ export function settledPattern(h, rng) {
 	return { rate, length, notes, whole: true };
 }
 
+// The same with a voicing of its own: two tones are there from the first beat, the rest
+// join within the loop, and now and then the lowest is heard again on top.
+export function hangingPattern(h, rng, rows) {
+	const { rate, length } = slowGrid(h, rng.range(48, 76));
+	const notes = rows.map((row, i) => [i < 2 ? 0 : Math.round(length * rng.range(0.12, 0.5)), row, i > 1 && rng.chance(0.35) ? Math.round(length * rng.range(0.45, 0.8)) : length, vel(0.74 - i * 0.04), 1]);
+	if (rng.chance(0.35)) notes.push([Math.round(length * rng.range(0.25, 0.6)), rows[rng.chance(0.6) ? 0 : 1] + h.n, Math.round(length * rng.range(0.3, 0.6)), 0.42, 1]);
+	return { rate, length, notes, whole: true };
+}
+
+// A ground whose tones enter one after another, minutes long.
+export function enteringPattern(h, rng, rows) {
+	const { rate, length } = slowGrid(h, rng.range(44, 68));
+	const notes = rows.map((row, i) => [i ? Math.round(length * rng.range(0.2, 0.5) * i) % length : 0, row, length, vel(i ? rng.range(0.56, 0.72) : 0.8), 1]);
+	return { rate, length, notes };
+}
+
 // Slots: the chord as Low Pass plays it. Each voice has a range and a clock of its own,
 // and every ten or twenty seconds it takes a small step, or stays, or rests; never onto a
 // tone that is sounding. The whole takes minutes to come round, so no two moments of it

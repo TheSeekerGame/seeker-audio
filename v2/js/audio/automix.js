@@ -90,9 +90,9 @@ const TYPICAL_RETURN = 3.2;
 // only moves their level a little from here.
 const LOUDNESS = { abyss: -18, drift: -15.5, call: -21, sheet: -23, ether: -26, omen: -20 };
 const USUAL = -25;
-const TYPICAL_GAIN = { bells: 7, strings: 4, keys: 6, pluck: 9.5, spectra: 1.5, overtones: 10, pad: 9.5, wind: 11, perc: 9, cloud: 7, rattle: 1.5, matter: -1, line: 4.5, felt: 6.5, motes: 12.5, bloom: 0, abyss: -7, drift: -9.5, call: -4, sheet: -2, ether: 1, omen: -5 };
+const TYPICAL_GAIN = { bells: 7, strings: 4, keys: 6, pluck: 9.5, spectra: 1.5, overtones: 10, pad: 9.5, wind: 11, perc: 9, cloud: 7, rattle: 1.5, matter: -1, line: 4.5, felt: 6.5, motes: 12.5, bloom: 0, abyss: -7, drift: -9.5, call: -4, sheet: -2, ether: 1, omen: -5, strand: -9 };
 // Instruments that may wait for a quiet section before they are heard at all.
-const PATIENT = new Set(['matter', 'line', 'felt', 'motes', 'bloom', 'abyss', 'drift', 'call', 'sheet', 'ether', 'omen']);
+const PATIENT = new Set(['matter', 'line', 'felt', 'motes', 'bloom', 'abyss', 'drift', 'call', 'sheet', 'ether', 'omen', 'strand']);
 
 const db = (x) => 10 * Math.log10(x + 1e-14);
 const gain = (d) => 10 ** (d / 20);
@@ -197,7 +197,9 @@ function planStrips(comp, heard) {
 		const now = clamp(heard[i].loud, usual - least, usual + least);
 		if (!slow && !far && now < -90) return { gain: PATIENT.has(layer.engine) ? round(gain(TYPICAL_GAIN[layer.engine])) : 1, bands: [] };
 		const offset = (ROLE_OFFSET[comp.style]?.[layer.role] || 0) + (layer.role === 'rattle' ? (HUSHED[layer.params.mode] || 0) / 0.75 : character.front);
-		const back = (((beaten ? OVER_DRUMS : DISTANT)[layer.role] || 0) + (FAINT[layer.engine] || 0)) * far;
+		// A lamp is one plain tone and needs to stand 4 dB under the bed, not 8.
+		const lamp = layer.engine === 'strand' && layer.role === 'melody' ? 3.5 : 0;
+		const back = (((beaten ? OVER_DRUMS : DISTANT)[layer.role] || 0) + (FAINT[layer.engine] || 0)) * far + lamp;
 		return { gain: round(gain(clamp(target + offset * 0.75 + back - now, -26, 26))), bands: [] };
 	});
 	const power = comp.layers.map((_, i) => shaped(heard[i].bands, strips[i].gain, []));
