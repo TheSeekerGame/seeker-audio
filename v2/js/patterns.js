@@ -570,6 +570,13 @@ export function chordPattern(h, rng, kind) {
 			for (const s of cell) hit(s, 1, s === cell[0] ? 0.78 : 0.58);
 			return { rate: 4, length: rng.pick([16, 16, 32, 12, 24]), notes };
 		}
+		case 'dub': {
+			// One chord in four bars, thrown into the echo.
+			const at = rng.pick([2, 3, 6, 10]);
+			hit(at, 1, 0.7);
+			if (rng.chance(0.35)) hit(32 + rng.pick([3, 6, 11]), 1, 0.5);
+			return { rate: 4, length: 64, notes };
+		}
 		case 'pulse': {
 			// A chord repeated on a cycle that is not the bar's.
 			const length = rng.pick([6, 10, 12, 14, 16]);
@@ -606,9 +613,9 @@ export function chordPattern(h, rng, kind) {
 // Every voice on a clock of its own. Each has two or three tones it goes between and
 // comes back after a prime number of steps, so the voices never fall into line and
 // the chord they make is never quite the one before. The low ones turn slowest.
-export function tidePattern(h, rng, { voices = 3, low = false } = {}) {
+export function tidePattern(h, rng, { voices = 3, low = false, calm = false } = {}) {
 	const { n } = h;
-	const rate = low ? 0.5 : rng.weighted([[1, 3], [0.5, 1]]);
+	const rate = low || calm ? 0.5 : rng.weighted([[1, 3], [0.5, 1]]);
 	const clocks = rng.shuffle(rate === 1 ? [13, 17, 19, 23, 29] : [7, 11, 13, 17]).slice(0, voices).sort((a, b) => b - a);
 	const ring = openVoicing(h.chord, n);
 	const length = rng.pick([53, 59, 61]);
@@ -685,6 +692,192 @@ export function texturePattern(h, rng) {
 		step += len + rng.int(0, 3);
 	}
 	return { rate: 1, length, notes };
+}
+
+// --- Sparse parts ---------------------------------------------------------------------
+//
+// These count in seconds, so a fast song is no busier than a slow one. The numbers are
+// measured from the music this instrument follows: single notes three to six seconds
+// apart, there and back over three pitches, then half a minute of nothing.
+
+// The finest slow grid whose loop can last so many seconds.
+function slowGrid(h, seconds) {
+	const beat = 60 / (h.bpm || 90);
+	const rate = [2, 1, 0.5, 0.25, 0.125].find((r) => (MAX_STEPS / r) * beat >= seconds) || 0.125;
+	const step = beat / rate;
+	return { rate, step, length: Math.min(MAX_STEPS, Math.max(8, Math.round(seconds / step))) };
+}
+
+// A phrase that goes out and comes back the way it went, one note at a time.
+export function phrasePattern(h, rng, { pace = 1 } = {}) {
+	const { rate, step, length } = slowGrid(h, rng.range(38, 62) * pace);
+	const { n } = h;
+	// Three pitch classes: one the song rests on, and two of the simplest others.
+	const home = rng.pick([...h.restDegrees]);
+	const others = rng.shuffle(h.scale.filter((r) => r !== home)).slice(0, 2);
+	const rows = [home + n * rng.pick([1, 1, 2]), others[0] + n, (others[1] ?? home) + n * rng.pick([1, 1, 2])];
+	const line = rng.weighted([
+		[[0, 1, 2, 1], 3],
+		[[0, 2, 1, 2, 0], 2],
+		[[0, 0.5, 1, 2, 1, 0.5], 3],
+		[[1, 0, 1], 1.5],
+		[[0, 1], 1],
+		[[2, 0, 1, 0, 2], 1.5],
+	]);
+	const row = (k) => (k === 0.5 ? rows[0] + (rows[0] >= 2 * n ? -n : n) : rows[k]);
+	const least = Math.ceil(2.4 / step);
+	const notes = [];
+	let at = Math.max(rng.int(0, 1), Math.round((rng.range(0.6, 5) * pace) / step));
+	// The gaps are drawn once and come back with the notes.
+	const gaps = [0, 1, 2].map(() => Math.max(least, Math.round((rng.range(3.3, 5.9) * pace) / step)));
+	line.forEach((k, i) => {
+		if (at >= length) return;
+		const hold = Math.max(1, Math.round((rng.range(1.8, 4.2) * pace) / step));
+		notes.push([at, row(k), Math.min(hold, length), vel(rng.range(0.56, 0.78)), i && rng.chance(0.25) ? rng.pick([0.65, 0.8]) : 1]);
+		at += gaps[i % 3];
+	});
+	return { rate, length, notes, phrase: true };
+}
+
+// The same phrase as it returns once the weight is back: an octave down (its layer
+// sees to that) and in seven tenths of the time, so it slides against the first.
+export function closerPhrase(pattern, h) {
+	const beat = 60 / (h.bpm || 90);
+	const seconds = (x) => (x / pattern.rate) * beat * 0.7;
+	const last = pattern.notes[pattern.notes.length - 1];
+	const { rate, step } = slowGrid(h, Math.min(seconds(pattern.length), 26));
+	const length = Math.min(MAX_STEPS, Math.max(Math.round(seconds(pattern.length) / step), Math.round(seconds(last[0]) / step) + 4));
+	const notes = pattern.notes.map(([s, r, l, v]) => [Math.round(seconds(s) / step), r, Math.max(1, Math.round(seconds(l) / step)), vel(v * 0.95), 1]).filter((x) => x[0] < length);
+	return { rate, length, notes };
+}
+
+// One tone at a time, and most of the time none: something calls and is gone.
+export function lonePattern(h, rng, { every = [11, 26], hold = [2.5, 6] } = {}) {
+	const { rate, step, length } = slowGrid(h, rng.range(60, 90));
+	const rows = [rng.pick([...h.restDegrees]), rng.pick(h.scale), rng.pick(h.scale)].map((r) => r + h.n * rng.pick([1, 1, 2]));
+	const notes = [];
+	let at = Math.round(rng.range(0.5, 7) / step);
+	while (at < length) {
+		notes.push([at, rng.pick(rows), Math.max(1, Math.round(rng.range(hold[0], hold[1]) / step)), vel(rng.range(0.55, 0.8)), rng.pick([0.6, 0.75, 0.9, 1])]);
+		at += Math.max(1, Math.round(rng.range(every[0], every[1]) / step));
+	}
+	return { rate, length, notes };
+}
+
+// The ground of a song. Its tones begin at different places and each lasts as long as
+// the loop, so there is never a moment when the drone starts over.
+export function groundPattern(h, rng) {
+	const { rate, length } = slowGrid(h, rng.range(40, 64));
+	const notes = [[0, 0, length, 0.8, 1]];
+	if (rng.chance(0.8)) notes.push([Math.round(length * rng.range(0.3, 0.6)), h.fifth, length, vel(rng.range(0.5, 0.62)), 1]);
+	if (rng.chance(0.3)) notes.push([Math.round(length * rng.range(0.12, 0.28)), h.n, Math.round(length * rng.range(0.4, 0.7)), 0.44, 1]);
+	return { rate, length, notes };
+}
+
+// A chord that never moves; its tones arrive at places of their own and stay.
+export function settledPattern(h, rng) {
+	const { rate, length } = slowGrid(h, rng.range(44, 70));
+	const chord = rng.chance(0.7) ? openVoicing(h.chord, h.n) : h.chord;
+	const notes = chord.map((row, i) => [i ? Math.round(length * rng.range(0.06, 0.55)) : 0, row, i && rng.chance(0.5) ? Math.round(length * rng.range(0.4, 0.8)) : length, vel(0.74 - i * 0.05), 1]);
+	return { rate, length, notes, whole: true };
+}
+
+// Slots: the chord as Low Pass plays it. Each voice has a range and a clock of its own,
+// and every ten or twenty seconds it takes a small step, or stays, or rests; never onto a
+// tone that is sounding. The whole takes minutes to come round, so no two moments of it
+// are the same chord.
+const SLOTS = [
+	[0, 4, 0.5],
+	[3, 8, 0.72],
+	[5, 9, 0.85],
+	[7, 12, 0.78],
+];
+export function slotsPattern(h, rng, { voices = 3, swell = 6 } = {}) {
+	const { rate, step, length } = slowGrid(h, rng.range(110, 190));
+	const m = h.scale.length;
+	const notes = [];
+	const slots = rng.shuffle([0, 1, 2, 3]).slice(0, voices).sort();
+	const busy = (row, from, to) => notes.some((x) => (((x[1] - row) % h.n) + h.n) % h.n === 0 && x[0] < to && x[0] + x[2] > from);
+	slots.forEach((slot, v) => {
+		const [low, high, loud] = SLOTS[slot];
+		let k = rng.int(low, high);
+		// Somebody is there from the first beat.
+		let at = v ? Math.round((rng.range(0.5, 7) * v) / step) : 0;
+		while (at < length) {
+			const hold = Math.max(1, Math.round((swell + rng.range(7, 17)) / step));
+			let move = k + rng.weighted([[0, 2.5], [1, 2.5], [-1, 2.5], [2, 1.2], [-2, 1.2]]);
+			if (move < low || move > high) move = Math.min(high, Math.max(low, 2 * k - move));
+			if (slot === 0 && rng.chance(0.6)) move = rng.chance(0.6) ? 0 : Math.max(0, h.scale.indexOf(h.fifth));
+			for (let turn = 0; turn < m && busy(scaleRow(h, move), at, at + hold); turn++) move = move >= high ? low : move + 1;
+			k = move;
+			if (!at || !rng.chance(0.2)) notes.push([at, scaleRow(h, k), Math.min(hold, length), vel(loud * rng.range(0.85, 1.12)), at && rng.chance(0.3) ? rng.pick([0.6, 0.8]) : 1]);
+			at += Math.max(1, Math.round(hold * 0.85 + rng.range(0, 6) / step));
+		}
+	});
+	return { rate, length, notes };
+}
+
+// Once a minute or so: the note is how long it takes to come.
+export function omenPattern(h, rng) {
+	const { rate, step, length } = slowGrid(h, rng.range(100, 170));
+	const notes = [];
+	let at = Math.round(rng.range(6, 16) / step);
+	while (at < length) {
+		notes.push([at, rng.pick([0, h.fifth, rng.pick(h.chord)]), Math.max(1, Math.round(rng.range(5, 10) / step)), vel(rng.range(0.55, 0.85)), rng.pick([0.8, 1, 1])]);
+		at += Math.max(2, Math.round(rng.range(38, 80) / step));
+	}
+	return { rate, length, notes };
+}
+
+// Air that comes and goes over the bed, a quarter of a minute at a time.
+export function hazePattern(h, rng) {
+	const { rate, step, length } = slowGrid(h, rng.range(44, 72));
+	const rows = [0, h.fifth, rng.pick(h.chord)].map((r) => r + h.n * rng.pick([0, 1, 1]));
+	const notes = [];
+	let at = Math.round(rng.range(0, 6) / step);
+	let k = 0;
+	while (at < length - Math.ceil(4 / step)) {
+		const hold = Math.max(2, Math.round(rng.range(9, 22) / step));
+		notes.push([at, rows[k++ % rows.length], Math.min(hold, length), vel(rng.range(0.5, 0.75)), rng.pick([0.8, 1, 1])]);
+		at += hold + Math.round(rng.range(0, 9) / step);
+	}
+	return { rate, length, notes };
+}
+
+// A cluster of glitches about once a bar for a few bars, then a long nothing.
+export function flawPattern(h, rng, { every = [2.8, 5.5] } = {}) {
+	const { rate, step, length } = slowGrid(h, rng.range(26, 46));
+	const notes = [];
+	let at = Math.round(rng.range(0.5, 4) / step);
+	const end = length * rng.range(0.55, 0.8);
+	while (at < end) {
+		notes.push([at, rng.pick(h.chord) + h.n * rng.pick([1, 1, 2]), 1, vel(rng.range(0.45, 0.8)), rng.pick([0.75, 0.9, 1])]);
+		at += Math.max(1, Math.round(rng.range(every[0], every[1]) / step));
+	}
+	return { rate, length, notes };
+}
+
+// Drum rows that sound a note of their own. In a loop they turn into a tune nobody
+// wrote, so a surprise leaves them out and gives a few of their places to noise.
+const SOUNDING = new Set(['tom', 'block', 'ping', 'conga', 'perc', 'metal', 'anvil', 'pin', 'drop', 'rim']);
+
+export function withoutTones(pattern, rows, rng) {
+	const noise = rows.findIndex((name) => name === 'puff' || name === 'shaker' || name === 'maracas');
+	const taken = new Set(pattern.notes.map((x) => `${x[0]}:${x[1]}`));
+	const notes = [];
+	for (const x of pattern.notes) {
+		if (!SOUNDING.has(rows[x[1]])) notes.push(x);
+		// A rim marks the beat, so the beat stays: a puff there, or a faint snare.
+		else if (rows[x[1]] === 'rim' && x[1] === 2) {
+			const row = rows.includes('puff') ? rows.indexOf('puff') : 1;
+			if (!taken.has(`${x[0]}:${row}`)) notes.push([x[0], row, x[2], vel(x[3] * 0.75), x[4]]);
+			taken.add(`${x[0]}:${row}`);
+		} else if (noise >= 0 && rng.chance(0.3) && !taken.has(`${x[0]}:${noise}`)) {
+			taken.add(`${x[0]}:${noise}`);
+			notes.push([x[0], noise, x[2], vel(x[3] * 0.8), x[4]]);
+		}
+	}
+	return { ...pattern, notes };
 }
 
 // Rattles are felt before they are noticed: a few beats, then gone.

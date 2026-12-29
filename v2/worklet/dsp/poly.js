@@ -32,6 +32,17 @@ export class Voice {
 // buffers of one block.
 export const MAX_BLOCK = 128;
 
+// An instrument that plays into the space as well as into the mix, so that single notes
+// of it can be near, far, or only an echo of themselves. The song gives it the buffers.
+export const withHall = (Engine) =>
+	class extends Engine {
+		constructor(...args) {
+			super(...args);
+			this.hallL = new Float32Array(MAX_BLOCK);
+			this.hallR = new Float32Array(MAX_BLOCK);
+		}
+	};
+
 export class PolyEngine {
 	constructor(sr, ctx, voices, defaults) {
 		this.sr = sr;

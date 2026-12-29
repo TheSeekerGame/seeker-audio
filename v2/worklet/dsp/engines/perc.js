@@ -23,6 +23,12 @@ const MATERIALS = {
 	electric: { ratios: [1, 1.5, 3.01, 0, 0], amps: [1, 0.35, 0.2, 0, 0], fades: [1, 0.35, 0.15, 0, 0], ring: 0.1, bend: 1.4, noise: [0.16, 6000, 0.002], octave: 2 },
 	skin: { ratios: [1, 1.59, 2.14, 2.3, 2.65], amps: [1, 0.5, 0.34, 0.22, 0.16], fades: [1, 0.55, 0.4, 0.34, 0.3], ring: 0.26, bend: 0.12, noise: [0.32, 1900, 0.01], octave: 0 },
 	dust: { ratios: [1, 0, 0, 0, 0], amps: [0.18, 0, 0, 0, 0], fades: [0.5, 0, 0, 0, 0], ring: 0.05, bend: 0, noise: [1, 5200, 0.03], octave: 4 },
+	// Nothing in these sounds a note, so a loop of them never turns into a tune: a puff
+	// in the middle, a pinch of ash, a dull knock behind a wall. soft: how long the
+	// noise takes to arrive, in seconds.
+	breath: { ratios: [0, 0, 0, 0, 0], amps: [0, 0, 0, 0, 0], fades: [0, 0, 0, 0, 0], ring: 0.05, bend: 0, noise: [1, 1350, 0.022], octave: 2, soft: 0.011 },
+	ash: { ratios: [0, 0, 0, 0, 0], amps: [0, 0, 0, 0, 0], fades: [0, 0, 0, 0, 0], ring: 0.05, bend: 0, noise: [1, 3600, 0.009], octave: 2, soft: 0.0025 },
+	thud: { ratios: [0, 0, 0, 0, 0], amps: [0, 0, 0, 0, 0], fades: [0, 0, 0, 0, 0], ring: 0.05, bend: 0, noise: [1, 230, 0.026], octave: 2, soft: 0.005 },
 };
 
 export const PERC_LOUDNESS = -18;
@@ -47,6 +53,7 @@ class PercVoice extends Voice {
 		this.pl = new Float32Array(MODES);
 		this.pr = new Float32Array(MODES);
 		this.count = 0;
+		this.soft = 0;
 		this.amp = 0;
 	}
 
@@ -92,10 +99,12 @@ class PercVoice extends Voice {
 		}
 		this.count = count;
 		const [nl, nf, nt] = mat.noise;
-		this.click = level * nl * (0.5 + p.snap * 1.4) * 1.6 * (1 - depth * (name === 'dust' ? 0.2 : 0.65));
-		this.clickMul = decayCoef(nt * (name === 'dust' ? 2 ** ((p.decay - 0.5) * 3) : 1) * 3, sr);
+		const loose = name === 'dust' || !!mat.soft;
+		this.click = level * nl * (0.5 + p.snap * 1.4) * 1.6 * (1 - depth * (loose ? 0.2 : 0.65));
+		this.soft = mat.soft ? mat.soft * (0.6 + depth) * sr : 0;
+		this.clickMul = decayCoef(nt * (loose ? 2 ** ((p.decay - 0.5) * 3) : 1) * 3, sr);
 		for (const b of this.band) b.reset();
-		const center = clamp(nf * (0.7 + p.tone * 0.6) * (1 + vary * 0.1) * (name === 'dust' ? 0.6 + row * 0.16 : 1) * (1 - depth * 0.5), 300, sr * 0.42);
+		const center = clamp(nf * (0.7 + p.tone * 0.6) * (1 + vary * 0.1) * (name === 'dust' ? 0.6 + row * 0.16 : mat.soft ? 0.74 + row * 0.09 : 1) * (1 - depth * (mat.soft ? 0.25 : 0.5)), mat.soft ? 90 : 300, sr * 0.42);
 		this.band[0].set(center * 0.96, 0.9, sr);
 		this.band[1].set(center * 1.04, 0.9, sr);
 		[this.nl, this.nr] = panGains(pan);
@@ -148,8 +157,10 @@ class PercVoice extends Voice {
 			for (let i = start; i < end; i++) {
 				const x = this.noise.next();
 				const o = x * (1 - wide) + this.noise.next() * wide;
-				L[i] += b0.bpNorm(x) * this.click * this.nl;
-				R[i] += b1.bpNorm(o) * this.click * this.nr;
+				const age = from + i - start;
+				const g = age < this.soft ? this.click * (0.5 - 0.5 * Math.cos((Math.PI * age) / this.soft)) : this.click;
+				L[i] += b0.bpNorm(x) * g * this.nl;
+				R[i] += b1.bpNorm(o) * g * this.nr;
 				this.click *= this.clickMul;
 			}
 		}

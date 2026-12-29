@@ -80,6 +80,12 @@ export const INSTRUMENT_ICONS = {
 	felt: icon('<path d="M4 18h16M4 14h16" opacity=".5"/><path d="M9 11c0-3 1-5 3.500-5S16 8 16 11z"/><path d="M12.500 6V3"/>'),
 	motes: icon('<path d="M4 15v-2M7 16v-5M10 14v-1M15 12V9M18 13V7M20.500 11V9"/><path d="M12.500 18v-1M15 19v-2" opacity=".5"/>'),
 	bloom: icon('<path d="M12 20V9"/><path d="M12 14c-4 0-6-2.500-6.500-6 4 0 6 2 6.500 6zM12 12c.5-4 2.500-6 6.500-6-.5 3.500-2.500 6-6.500 6z"/><path d="M12 6V3.500" opacity=".5"/>'),
+	abyss: icon('<path d="M3 8c4 0 5 10 9 10s5-10 9-10"/><path d="M3 5c4 0 5 7 9 7s5-7 9-7" opacity=".45"/><path d="M6 20.500h12" opacity=".5"/>'),
+	drift: icon('<path d="M3 16c4-7 8-9 11-9s6 2 7 5"/><path d="M5 19c3-5 7-7 10-7" opacity=".5"/><circle cx="19" cy="17" r=".9" opacity=".6"/><circle cx="16" cy="19" r=".7" opacity=".4"/>'),
+	call: icon('<path d="M4 9c3-1 5 0 7 3s4 5 9 5"/><path d="M4 13c2-.5 4 .5 5.500 2.500" opacity=".5"/><circle cx="4" cy="9" r="1.100" fill="currentColor"/>'),
+	sheet: icon('<path d="M5 5c3 1.500 5-1.500 8 0s4 0 6 0l-1 14c-3-1.500-5 1.500-7 0s-4 0-5 0z"/><path d="M8.500 9l5 6M12 8.500l3 4" opacity=".45"/>'),
+	ether: icon('<path d="M3 8c3-2 5 2 8 0s5-2 7 0"/><path d="M5 13c3-2 5 2 8 0s5-2 8 0" opacity=".6"/><path d="M4 18c2-1.500 4 1.500 6 0" opacity=".4"/><path d="M15 18h.01M18 17.500h.01M20 19h.01"/>'),
+	omen: icon('<path d="M3 18c7 0 11-3 12.500-12"/><path d="M15.500 6v12"/><path d="M18 14c1 1 1 3 0 4M20.500 12c1.500 2 1.500 5 0 7" opacity=".5"/>'),
 };
 
 export function iconEl(name) {

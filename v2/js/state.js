@@ -26,7 +26,7 @@ export const MAX_FX = 4;
 export const MAX_BARS = 8;
 export const MAX_SECTIONS = 8;
 export const METERS = [3, 4, 5, 6, 7, 9];
-export const SPACES = ['room', 'plate', 'hall', 'void', 'mist', 'fog'];
+export const SPACES = ['room', 'plate', 'hall', 'void', 'mist', 'fog', 'depth'];
 
 // Category colors, used to tell layers apart.
 export const LAYER_COLORS = ['#78b6e6', '#e0a24a', '#e469a4', '#6ea34f', '#1fb39f', '#8a8ff0', '#cd5354', '#c8b04a'];
@@ -95,7 +95,9 @@ export function newComposition(base = FUNDAMENTAL_HZ) {
 		// the kick and sub staying on the ground or moving along.
 		form: { bars: 8, count: 1, fills: false, tones: [1], ground: true },
 		layers: [],
-		space: { kind: 'hall', size: 0.55, tone: 0.5, shimmer: 0, clear: 0.6 },
+		// far: from notes in front of their bed (0) to notes heard behind it (1). tide: how
+		// far the bed itself rises and recedes, over minutes.
+		space: { kind: 'hall', size: 0.55, tone: 0.5, shimmer: 0, clear: 0.6, far: 0, tide: 0 },
 		echo: { time: 2, feedback: 0.35, tone: 0.45 },
 		master: { volume: 0.85 },
 	};
@@ -222,6 +224,8 @@ export function cleanComposition(raw) {
 			tone: pct(raw.space?.tone, 0, 1, 0.5),
 			shimmer: pct(raw.space?.shimmer, 0, 1, 0),
 			clear: pct(raw.space?.clear, 0, 1, 0.6),
+			far: pct(raw.space?.far, 0, 1, 0),
+			tide: pct(raw.space?.tide, 0, 1, 0),
 		},
 		echo: {
 			time: Math.round(num(raw.echo?.time, 0, ECHO_TIMES.length - 1, 2)),

@@ -56,6 +56,12 @@ export const MOODS = [
 		harmonics: [1, 9, 21, 3, 7, 63],
 		about: 'harmonics built from three and seven',
 	},
+	{
+		id: 'dark',
+		name: 'dark',
+		harmonics: [1, 9, 19, 3, 7],
+		about: 'five tones that rub and part: 1, 9/8, 19/16, 3/2, 7/4',
+	},
 ];
 
 export const DEFAULT_MOOD = 'seeker';

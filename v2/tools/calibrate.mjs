@@ -31,7 +31,8 @@ for (const kit of PERC_KITS) {
 	TRIMS.perc[kit] = new Array(8).fill(1);
 	for (let row = 0; row < 8; row++) {
 		const now = hitLoudness('perc', { kit }, row);
-		TRIMS.perc[kit][row] = round(10 ** ((PERC_LOUDNESS - now) / 20));
+		// A thud is felt more than heard: as loud as the rest it would be a drum.
+		TRIMS.perc[kit][row] = round(10 ** ((PERC_LOUDNESS - (kit === 'thud' ? 6 : 0) - now) / 20));
 	}
 }
 TRIMS.bass = {};

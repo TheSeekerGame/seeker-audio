@@ -9,6 +9,7 @@ import { songMessages, BLOCK } from '../worklet/dsp/studio.js';
 const NOTES = [[0, 0, 4, 0.9, 1], [4, 2, 2, 0.7, 1], [6, 4, 2, 0.8, 1], [10, 1, 6, 0.8, 1]];
 const peakOf = (x) => x.reduce((p, v) => Math.max(p, Math.abs(v)), 0);
 const sound = (x) => x.every(Number.isFinite);
+const rmsDb = (x) => 10 * Math.log10(x.reduce((sum, v) => sum + v * v, 0) / x.length + 1e-14);
 
 for (const engine of INSTRUMENT_ORDER) {
 	test(`${engine} sounds, stays finite, and stops`, () => {
@@ -154,4 +155,27 @@ test('the silken bass is a sine in the middle, odd harmonics over it, and no oct
 	const later = power(part(beat * 14.3, beat * 14.8, -1));
 	assert.ok(first > later + 10, `sides ${first} ${later}`);
 	assert.ok(first < power(mid) - 6);
+});
+
+test('distant instruments reach the space even when their dry sound is gone', () => {
+	for (const engine of ['abyss', 'drift', 'call', 'sheet', 'ether', 'omen']) {
+		const comp = song([{ engine, role: engine === 'abyss' ? 'drone' : 'chords', space: 0.8, gate: 1, params: { far: 1, ghost: 1, attack: 0.5 }, pattern: { rate: 1, length: 32, notes: [[0, 0, 10, 0.9, 1]] } }], { base: 48, space: { kind: 'depth', size: 0.8, tone: 0.75, clear: 0.2, shimmer: 0 } });
+		const near = render(comp, 12, { master: false });
+		assert.ok(rmsDb(near.L) > -70, `${engine} ${rmsDb(near.L)}`);
+		assert.ok(near.L.every(Number.isFinite) && near.R.every(Number.isFinite), engine);
+	}
+});
+
+test('the tide moves the beds and leaves the drums alone', () => {
+	const levels = (tide) => {
+		const comp = song([{ engine: 'matter', role: 'chords', gate: 1, space: 0, params: { material: 'stone', attack: 0.05 }, pattern: { rate: 0.125, length: 64, notes: [[0, 0, 64, 0.8, 1]] } }], { base: 48, space: { tide } });
+		const { L } = render(comp, 80, { master: false });
+		return Array.from({ length: 78 }, (_, s) => rmsDb(L.subarray((s + 1) * SR, (s + 2) * SR)));
+	};
+	const still = levels(0);
+	const moving = levels(1);
+	const range = (a) => Math.max(...a) - Math.min(...a);
+	assert.ok(range(still) < 6, `still ${range(still)}`);
+	assert.ok(range(moving) > 12, `moving ${range(moving)}`);
+	assert.ok(Math.abs(moving[0] - still[0]) < 1.5, 'starts high');
 });

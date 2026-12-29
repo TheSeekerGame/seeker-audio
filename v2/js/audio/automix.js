@@ -49,6 +49,12 @@ const CHARACTER = {
 	breakcore: { bright: 0.65, front: 2, space: -4 },
 };
 const PLAIN = { bright: 0.3, front: 1.5, space: -5 };
+// Distance darkens a song, takes its front away, and puts more of the room around it.
+function characterOf(comp) {
+	const { bright, front, space } = CHARACTER[comp.style] || PLAIN;
+	const far = comp.space.far || 0;
+	return { bright: bright * (1 - 0.75 * far), front: front * (1 - 0.7 * far), space: space + (1.5 - space) * 0.6 * far };
+}
 const ROLE_OFFSET = {
 	ambient: { drone: 2, texture: 2.5, chords: 1 },
 	cinematic: { drone: 1.5, texture: 1 },
@@ -65,15 +71,28 @@ const SHARES = {
 };
 // Rattles that should be felt before they are heard.
 const HUSHED = { paper: -4.5, shadow: -2, flutter: -0.5 };
+// What distance does, in dB, when it is all the way up: the notes go behind the bed,
+// as they are in the music this instrument follows (4 dB under it, where they used to
+// stand 5 to 8 over it), and what surrounds them comes forward.
+const DISTANT = { melody: -9, arp: -10, perc: -5, chords: 2.5, drone: 3.5, texture: 3 };
+// Glitches are far under everything. Over drums the bed has the kick to stand up to:
+// 17 dB under its peak.
+const FAINT = { motes: -9 };
+const OVER_DRUMS = { melody: -2.5, arp: -6, perc: -5, chords: 8.5, drone: 9.5, texture: 7 };
 const CENTRES = { lowmid: 225, mid: 900, himid: 3500, high: 8000 };
 
 // The energy a layer sends to the space at a usual setting, against its own.
 const TYPICAL_SEND = -12;
 const TYPICAL_RETURN = 3.2;
 // What each instrument usually needs, in dB, for the moment before it is measured.
-const TYPICAL_GAIN = { bells: 7, strings: 4, keys: 6, pluck: 9.5, spectra: 1.5, overtones: 10, pad: 9.5, wind: 11, perc: 9, cloud: 7, rattle: 1.5, matter: -1, line: 4.5, felt: 6.5, motes: 12.5, bloom: 0 };
+// The loudness of the distant instruments at a usual note, dry and echo together. Their
+// notes take longer to arrive than there is time to listen, so what is heard of them
+// only moves their level a little from here.
+const LOUDNESS = { abyss: -18, drift: -15.5, call: -21, sheet: -23, ether: -26, omen: -20 };
+const USUAL = -25;
+const TYPICAL_GAIN = { bells: 7, strings: 4, keys: 6, pluck: 9.5, spectra: 1.5, overtones: 10, pad: 9.5, wind: 11, perc: 9, cloud: 7, rattle: 1.5, matter: -1, line: 4.5, felt: 6.5, motes: 12.5, bloom: 0, abyss: -7, drift: -9.5, call: -4, sheet: -2, ether: 1, omen: -5 };
 // Instruments that may wait for a quiet section before they are heard at all.
-const PATIENT = new Set(['matter', 'line', 'felt', 'motes', 'bloom']);
+const PATIENT = new Set(['matter', 'line', 'felt', 'motes', 'bloom', 'abyss', 'drift', 'call', 'sheet', 'ether', 'omen']);
 
 const db = (x) => 10 * Math.log10(x + 1e-14);
 const gain = (d) => 10 ** (d / 20);
@@ -107,10 +126,12 @@ function listenSeconds(comp) {
 function play(comp, sources, mix, heard) {
 	const studio = new Studio(MIX_SR, { sources, quality: 2 });
 	// What stays out of the first section is listened to as if it played there.
-	const early = (l) => PATIENT.has(l.engine) && l.sections !== -1 && !(l.sections & 1);
-	const level = { ...comp, layers: comp.layers.map((l) => ({ ...l, volume: REFERENCE_VOLUME, ...(early(l) ? { sections: -1 } : {}) })) };
+	const early = (l) => (PATIENT.has(l.engine) || comp.space.far > 0) && l.sections !== -1 && !(l.sections & 1);
+	// The tide is what happens to the mix, not a part of it.
+	const level = { ...comp, space: { ...comp.space, tide: 0 }, layers: comp.layers.map((l) => ({ ...l, volume: REFERENCE_VOLUME, ...(early(l) ? { sections: -1 } : {}) })) };
 	for (const msg of songMessages(level, { mix })) studio.handle(msg);
 	studio.bypassMaster = true;
+	studio.console.tapWhole = true;
 	studio.console.taps = Array.from({ length: SPACE_TAP + 2 }, (_, i) => (i < comp.layers.length || i === SPACE_TAP ? [new Float32Array(BLOCK), new Float32Array(BLOCK)] : null));
 	studio.handle({ type: 'play' });
 	const L = new Float32Array(BLOCK);
@@ -124,7 +145,7 @@ function play(comp, sources, mix, heard) {
 }
 
 // Bands of a front layer that carry it, and how much a bed covers them.
-function unmask(own, front) {
+function unmask(own, front, much = 1) {
 	const from = BAND_CENTRES.findIndex((f) => f > 180);
 	const top = Math.max(...front.slice(from));
 	if (top <= 0) return [];
@@ -145,7 +166,7 @@ function unmask(own, front) {
 		}
 		if (!best) break;
 		seen.push(best.k);
-		cuts.push(['bell', Math.round(BAND_CENTRES[best.k]), -round(clamp(best.cover * 0.32, 0.8, 4.2), 10), 1.1]);
+		cuts.push(['bell', Math.round(BAND_CENTRES[best.k]), -round(clamp(best.cover * 0.32, 0.8, 4.2) * much, 10), 1.1]);
 	}
 	return cuts;
 }
@@ -162,15 +183,22 @@ function response([type, freq, cut, q], f) {
 const shaped = (power, gain_, bands) => power.map((x, k) => x * gain_ ** 2 * bands.reduce((g, band) => g * 10 ** (response(band, BAND_CENTRES[k]) / 10), 1));
 
 function planStrips(comp, heard) {
-	const character = CHARACTER[comp.style] || PLAIN;
+	const character = characterOf(comp);
+	const far = comp.space.far || 0;
+	const beaten = comp.layers.some((l) => l.role === 'drums');
 	const strips = comp.layers.map((layer, i) => {
 		const target = ROLE_LOUDNESS[layer.role];
 		// Where the front leads, the kick and sub step back a little instead.
 		if (target === undefined) return { gain: round(gain(-0.55 * character.front)), bands: [] };
-		const now = heard[i].loud;
-		if (now < -90) return { gain: PATIENT.has(layer.engine) ? round(gain(TYPICAL_GAIN[layer.engine])) : 1, bands: [] };
+		const slow = LOUDNESS[layer.engine];
+		const usual = slow ?? USUAL - (TYPICAL_GAIN[layer.engine] ?? 6);
+		// Sparse songs may not have said much by now, so a level is not taken too far on it.
+		const least = slow !== undefined ? 4 : far ? 8 : 200;
+		const now = clamp(heard[i].loud, usual - least, usual + least);
+		if (!slow && !far && now < -90) return { gain: PATIENT.has(layer.engine) ? round(gain(TYPICAL_GAIN[layer.engine])) : 1, bands: [] };
 		const offset = (ROLE_OFFSET[comp.style]?.[layer.role] || 0) + (layer.role === 'rattle' ? (HUSHED[layer.params.mode] || 0) / 0.75 : character.front);
-		return { gain: round(gain(clamp(target + offset * 0.75 - now, -26, 26))), bands: [] };
+		const back = (((beaten ? OVER_DRUMS : DISTANT)[layer.role] || 0) + (FAINT[layer.engine] || 0)) * far;
+		return { gain: round(gain(clamp(target + offset * 0.75 + back - now, -26, 26))), bands: [] };
 	});
 	const power = comp.layers.map((_, i) => shaped(heard[i].bands, strips[i].gain, []));
 	comp.layers.forEach((layer, i) => {
@@ -180,7 +208,7 @@ function planStrips(comp, heard) {
 		comp.layers.forEach((other, j) => {
 			if (j !== i && RANK[other.role] < rank) power[j].forEach((x, k) => (front[k] += x));
 		});
-		strips[i].bands = unmask(power[i], front);
+		strips[i].bands = unmask(power[i], front, 1 - 0.8 * (comp.space.far || 0));
 	});
 	return strips;
 }
@@ -188,11 +216,14 @@ function planStrips(comp, heard) {
 // Holds back the layers that push a region of the spectrum too far, and leaves
 // what is still off for a broad stroke on the master.
 function balance(comp, strips, power, whole, hasLows) {
-	const { bright, front } = CHARACTER[comp.style] || PLAIN;
+	const { bright, front } = characterOf(comp);
+	const far = comp.space.far || 0;
+	// Without hats there is no reason for a top.
+	const lid = comp.layers.some((l) => l.role === 'drums') ? 0 : far;
 	const regions = regionPowers(whole);
 	const total = Object.values(regions).reduce((a, b) => a + b, 0);
 	// Styles that lead with their front have more of everything above the lows.
-	const target = (name) => SHARES.dark[name] + (SHARES.bright[name] - SHARES.dark[name]) * bright + (name === 'low' ? 0 : front * 0.7);
+	const target = (name) => SHARES.dark[name] + (SHARES.bright[name] - SHARES.dark[name]) * bright + (name === 'low' ? 0 : front * 0.7) - ({ mid: 2.5, himid: 7, high: 8 }[name] || 0) * lid;
 	// Without a kick and sub the middle is what everything is measured against.
 	const zero = hasLows ? db(total) : db(regions.mid) - target('mid');
 	const master = [];
@@ -250,7 +281,7 @@ class Peaks {
 
 export function automix(comp, sources = new Map()) {
 	if (!comp.layers.length) return { strips: [], returns: { space: 1, echo: 1 }, master: { gain: 1, bands: [] } };
-	const character = CHARACTER[comp.style] || PLAIN;
+	const character = characterOf(comp);
 	const isLow = (layer) => ROLE_LOUDNESS[layer.role] === undefined;
 	const hasLows = comp.layers.some(isLow);
 	const ears = () => ({ loudness: new GatedLoudness(MIX_SR), spectrum: new Spectrum(MIX_SR), mid: 0, side: 0 });
@@ -343,7 +374,7 @@ export function automix(comp, sources = new Map()) {
 	const mid = layers.reduce((sum, l, i) => sum + l.mid * change(i), room.mid * wetScale) + 1e-9;
 	const side = layers.reduce((sum, l, i) => sum + l.side * change(i), room.side * wetScale);
 	const narrowed = db((mid + Math.min(side, WIDEST ** 2 * mid)) / (mid + side));
-	const wanted = TARGET_LOUDNESS + (hasLows ? 0 : -2) - gated(together(change)) - (ear(equalized) - ear(plain)) - narrowed;
+	const wanted = TARGET_LOUDNESS + (hasLows ? 0 : -2) - 2.5 * (comp.space.tide || 0) - gated(together(change)) - (ear(equalized) - ear(plain)) - narrowed;
 	const others = 10 ** (gated(together((i) => (isLow(comp.layers[i]) ? 0 : change(i)))) / 20);
 	const lowGain = Math.max(...comp.layers.map((l, i) => (isLow(l) ? strips[i].gain / rough.strips[i].gain : 0)));
 	const headroom = 20 * Math.log10(0.891 / Math.max(1e-4, peaks.high * lowGain + others)) + 4.5;

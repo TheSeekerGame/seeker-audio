@@ -22,7 +22,8 @@ for (const [style, seed, base] of [['seeker', 5, 42], ['deep', 9, 48], ['techno'
 		const ear = new GatedLoudness(SR);
 		ear.add(L, R);
 		const lufs = ear.db - 0.7;
-		assert.ok(lufs > -18.5 && lufs < -10.5, `${lufs.toFixed(1)} LUFS`);
+		// A song with a deep tide is quieter, and should be.
+		assert.ok(lufs > (comp.space.tide > 0.5 ? -21.5 : -18.5) && lufs < -10.5, `${lufs.toFixed(1)} LUFS`);
 		const mid = new Spectrum(SR);
 		const side = new Spectrum(SR);
 		mid.add(L.map((x, i) => (x + R[i]) / 2), new Float32Array(L.length));

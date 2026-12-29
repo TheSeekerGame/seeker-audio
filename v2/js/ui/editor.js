@@ -11,7 +11,7 @@ import { STEP_RATES, ECHO_TIMES } from '../tuning.js';
 import { randomEffectParams } from '../generate.js';
 import { Rng } from '../rng.js';
 
-const RATE_LABELS = { 0.5: '½', 1: '1', 2: '2', 3: '3', 4: '4', 6: '6', 8: '8' };
+const RATE_LABELS = { 0.125: '⅛', 0.25: '¼', 0.5: '½', 1: '1', 2: '2', 3: '3', 4: '4', 6: '6', 8: '8' };
 
 const MIX_PARAMS = [
 	{ id: 'volume', label: 'volume', min: 0, max: 1, default: 0.75 },
@@ -337,6 +337,8 @@ export class Editor {
 				{ id: 'tone', label: 'tone', min: 0, max: 1, default: 0.5 },
 				{ id: 'shimmer', label: 'shimmer', min: 0, max: 1, default: 0 },
 				{ id: 'clear', label: 'clearing', min: 0, max: 1, default: 0.6 },
+				{ id: 'far', label: 'distance', min: 0, max: 1, default: 0 },
+				{ id: 'tide', label: 'tide', min: 0, max: 1, default: 0 },
 			],
 			() => app.comp.space,
 			(c, id, v) => (c.space[id] = v),
@@ -362,7 +364,7 @@ export class Editor {
 		const master = knobRow([{ id: 'volume', label: 'loudness', min: 0, max: 1, default: 0.85 }], () => app.comp.master, (c, id, v) => (c.master.volume = v));
 		this.body.replaceChildren(
 			h('div', { class: 'mix-grid' },
-			h('div', { class: 'section' }, h('div', { class: 'section-head' }, 'space', h('span', { class: 'about' }, 'a reverb every layer can send to; clearing lets the dry sound carve it')), h('div', { class: 'choice', style: { marginBottom: '14px' } }, h('span', { class: 'label' }, 'place'), kind), space),
+			h('div', { class: 'section' }, h('div', { class: 'section-head' }, 'space', h('span', { class: 'about' }, 'a reverb every layer can send to; clearing lets the dry sound carve it; distance moves the notes behind the bed; with tide the bed rises and recedes')), h('div', { class: 'choice', style: { marginBottom: '14px' } }, h('span', { class: 'label' }, 'place'), kind), space),
 			h(
 				'div',
 				{ class: 'section' },

@@ -474,6 +474,8 @@ export class Song {
 			if (!layer) continue;
 			L.fill(0, 0, n);
 			R.fill(0, 0, n);
+			layer.engine.hallL?.fill(0, 0, n);
+			layer.engine.hallR?.fill(0, 0, n);
 			this.renderLayer(i, layer, L, R, n);
 			if (layer.removing && !layer.engine.busy && !layer.retired) this.layers[i] = null;
 		}
@@ -559,11 +561,21 @@ export class Song {
 			if (b > peak) peak = b;
 			if (!(a + b < BROKEN_LEVEL)) broken = true;
 		}
+		const { hallL, hallR } = engine;
+		if (hallL) {
+			for (let i = 0; i < n; i++) {
+				const a = Math.abs(hallL[i]) + Math.abs(hallR[i]);
+				if (a > peak) peak = a;
+				if (!(a < BROKEN_LEVEL)) broken = true;
+			}
+		}
 		// An invalid sample would stay in every filter after it for good. Drop the
 		// block and start the instrument afresh instead.
 		if (broken) {
 			L.fill(0, 0, n);
 			R.fill(0, 0, n);
+			hallL?.fill(0, 0, n);
+			hallR?.fill(0, 0, n);
 			this.renew(layer);
 			peak = 0;
 		}

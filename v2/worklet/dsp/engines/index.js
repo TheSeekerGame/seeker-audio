@@ -16,6 +16,12 @@ import { LineEngine } from './line.js';
 import { FeltEngine } from './felt.js';
 import { MotesEngine } from './motes.js';
 import { BloomEngine } from './bloom.js';
+import { AbyssEngine } from './abyss.js';
+import { DriftEngine } from './drift.js';
+import { CallEngine } from './call.js';
+import { SheetEngine } from './sheet.js';
+import { EtherEngine } from './ether.js';
+import { OmenEngine } from './omen.js';
 
 export const ENGINES = {
 	bells: BellsEngine,
@@ -36,6 +42,12 @@ export const ENGINES = {
 	felt: FeltEngine,
 	motes: MotesEngine,
 	bloom: BloomEngine,
+	abyss: AbyssEngine,
+	drift: DriftEngine,
+	call: CallEngine,
+	sheet: SheetEngine,
+	ether: EtherEngine,
+	omen: OmenEngine,
 };
 
 export function createEngine(id, sr, ctx) {

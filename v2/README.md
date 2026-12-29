@@ -6,11 +6,11 @@ A music studio that runs entirely in the browser. Press **✦ surprise** and hea
 
 ## Using it
 
-- **✦ surprise** writes a song and plays it from its first beat. The next two are always written, mixed, and waiting, so it answers at once. The style menu narrows it down; *seeker* is the house style: dry, deep, long bars, one still chord, and a sub that never stops.
+- **✦ surprise** writes a song and plays it from its first beat. The next two are always written, mixed, and waiting, so it answers at once. The style menu narrows it down; *seeker* is the house style: deep, long bars, a drone and slow air under one still chord, a sub, and now and then a few notes.
 - **The base** (48, 42, 36, or 32 Hz) is the tone everything is a harmonic of: pitches, tempos, echoes, and slow movements alike. Surprises keep your choice.
 - **Form** lays the song out in sections. The dots on each layer choose where it plays. *Moves to* gives the sections a note each to stand on, such as 32 Hz and then 36, at one tempo, so the sections themselves play a slow melody; the kick and sub can stay on the first note or move along.
 - **Layers** loop at their own lengths, against bars of 3 to 9 beats, so patterns meet in a new way each time round.
-- **Space & mix** holds the reverb (room, plate, hall, void, mist, fog, with a shimmer), the echo, swing, and loudness.
+- **Space & mix** holds the reverb (room, plate, hall, void, mist, fog, depth, with a shimmer), the echo, swing, and loudness. *Distance* sets the notes behind the bed instead of in front of it, and *tide* lets the beds rise and recede over minutes.
 - **Undo** brings back the song before a surprise. **rec** records what you hear, *export stems* in the menu renders every layer to its own WAV, and **share** copies the link.
 
 ## How it sounds the way it does
@@ -23,12 +23,14 @@ Everything you hear is made in one audio worklet (`worklet/processor.js`), by pl
 - **The rattle** (`worklet/dsp/engines/rattle.js`). Noise in short bursts locked to the sub's phase, once or twice in a cycle or on every nth one: shaking objects, growls, ticks, blades. Three softer ones (`worklet/dsp/paper.js`) are more felt than heard: *paper* trembling on the sub, different in each ear; *flutter*, quick ticks that swell and shut; and *shadow*, a hiss that breathes with the sub's own wave. The *smooth hats* of the drum kits are made the same way: they swell instead of being struck, close instead of fading, and share nothing between the ears.
 - **The mix makes itself** (`js/audio/automix.js`). A worker plays each song silently, measures every layer and the space, and sets levels, unmasking cuts, tonal balance, reverb level, and loudness. It depends only on the song, so a link sounds the same everywhere.
 - **Glitches in tune.** *Motes* are clusters of tiny soft tones that begin on a step and then keep their own time; *bloom* is a harmonic series that opens slowly and now and then comes loose at the top; *slip* lets a moment repeat, sink, or turn back, with every edge a crossfade. All of them sit on the song's own harmonics, and surprises bring them forward where the drums step back.
-- **Eighteen instruments**, among them long tones made of stone, water, or breath, one voice that slides and breathes, felt hammers on old strings, wide tones made of hundreds of partials, a low-pass-gate pluck, bowed and struck metal, thirteen basses whose harmonics are locked to the sub (*silk* is a bare sine under a thin series of odd ones, with a second set that opens in the sides on the first beat of a bar), eleven drum kits that go from crisp to deep, tuned percussion, and grain clouds.
+- **Few notes.** A surprise is a drone and an atmosphere first. Its melody is a phrase of a few notes that swell instead of being struck, seconds apart, and it is silent for at least a third of the song. Nothing plays an arpeggio, and percussion has no pitch. With drums, a song goes through sections of about half a minute, and something arrives or leaves at every line: the rest of the kit, a break without the sub, a drop with only the low end, the phrase again an octave down.
+- **Far away.** Six instruments are made for the dark end: *abyss* is a ground that breathes, *drift* a chord that hardly moves, *call* a distant voice, *sheet* bowed metal, *ether* tuned air, and *omen* something large that leans in and leaves. They can send more to the space than is heard of them directly.
+- **Twenty-four instruments**, among them long tones made of stone, water, or breath, one voice that slides and breathes, felt hammers on old strings, wide tones made of hundreds of partials, a low-pass-gate pluck, bowed and struck metal, thirteen basses whose harmonics are locked to the sub (*silk* is a bare sine under a thin series of odd ones, with a second set that opens in the sides on the first beat of a bar), eleven drum kits that go from crisp to deep, tuned percussion, and grain clouds.
 - **Slow computers.** The worklet watches how much of its time it uses and eases off reverb movement, shimmer, and grains before anything can drop out.
 
 ## Links
 
-`?s=g5.<style>[-<base>].<seed>.<check>[.<edits>]` rebuilds a surprise from its seed and applies what was changed since; `?s=z…` holds a whole song. The generator is part of the format: when it changes in a way that changes songs, raise `GENERATOR_VERSION` in `js/generate.js` and keep the old generator the way `js/gen3/` does, so links made with it go on bringing back the same songs. New styles, instruments, effects, spaces, and parameters go at the end of their lists, because links store positions.
+`?s=g6.<style>[-<base>].<seed>.<check>[.<edits>]` rebuilds a surprise from its seed and applies what was changed since; `?s=z…` holds a whole song. The generator is part of the format: when it changes in a way that changes songs, raise `GENERATOR_VERSION` in `js/generate.js` and keep the old generator the way `js/gen3/` and `js/gen5/` do, so links made with it go on bringing back the same songs. New styles, instruments, effects, spaces, and parameters go at the end of their lists, because links store positions.
 
 ## Working on it
 

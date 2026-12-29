@@ -230,7 +230,7 @@ export function tempoLabel(tempo, base = FUNDAMENTAL_HZ) {
 // Steps per beat a pattern may use. Multiplying a valid rate by a whole number
 // keeps it valid, so triplets (3, 6), quintuplets (5), and septuplets (7)
 // belong; dotted values, which divide by three, do not.
-export const STEP_RATES = [0.5, 1, 2, 3, 4, 5, 6, 7, 8, 12];
+export const STEP_RATES = [0.125, 0.25, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 12];
 
 // Echo times in beats. Each is the period of a valid rate: 1/3 beat is a rate of
 // three per beat, 4/3 beats is a rate of 3/4 per beat.

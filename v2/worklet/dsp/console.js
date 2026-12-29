@@ -50,6 +50,23 @@ const ROLE_MIX = {
 
 const TAU = Math.PI * 2;
 
+// Instruments with a floor of their own: where a song has no sub, their lows are it.
+const FLOORED = new Set(['abyss', 'omen']);
+
+// The tide: beds rise and recede over a minute and a half and over four minutes, two
+// slow turns of the base, so the music is sometimes hardly there. The ground sinks
+// less than what lies on it. It starts high, and stands still while nothing plays.
+const TIDAL = { chords: [0.15, 0.85, 1], texture: [0.15, 0.85, 1], drone: [0.3, 0.7, 1.6] };
+export function tideAt(role, seconds, base, amount) {
+	const shape = TIDAL[role];
+	if (!shape || !amount) return 1;
+	const a = sin1((0.14 + (seconds * base) / 4096) % 1);
+	const b = sin1((0.17 + (seconds * base * 3) / 32768) % 1);
+	const x = clamp((0.5 + 0.5 * a * b - 0.3) / 0.5, 0, 1);
+	const k = x * x * (3 - 2 * x);
+	return 1 - amount * (1 - (shape[0] + shape[1] * Math.min(1, k * shape[2])));
+}
+
 // A chain of second-order filters on a stereo pair: high-pass, bells, shelf.
 class Equalizer {
 	constructor(sr) {
@@ -145,6 +162,8 @@ class Strip {
 		this.volume = 0;
 		this.carve = 0;
 		this.lowGain = 1;
+		this.floored = false;
+		this.overSub = false;
 		// The first settings apply at once; later ones glide.
 		this.fresh = true;
 		// Samples of effect tail still to come after the instrument falls silent.
@@ -154,6 +173,7 @@ class Strip {
 
 	set(spec) {
 		this.role = ROLE_MIX[spec.role] ? spec.role : 'melody';
+		this.floored = FLOORED.has(spec.engine);
 		this.volume = spec.audible ? spec.volume * spec.volume * 1.2 : 0;
 		const pan = clamp(spec.pan || 0, -1, 1);
 		const [l, r] = panGains(pan);
@@ -188,7 +208,7 @@ class Strip {
 		const base = this.ctx.base || 48;
 		const { hp } = ROLE_MIX[this.role];
 		// Low corners move down with the base, so a deeper song keeps its proportions.
-		const corner = this.role === 'drums' ? hp : hp * (0.55 + (0.45 * base) / 48);
+		const corner = this.role === 'drums' ? hp : this.floored && !this.overSub ? 22 : hp * (0.55 + (0.45 * base) / 48);
 		this.eq.set([['hp', corner, 0, 0.62], ...this.bands]);
 	}
 
@@ -252,6 +272,10 @@ export class Console {
 		this.fadeStep = 0;
 		// Gains of the space and echo returns, set by the automatic mix.
 		this.returns = { space: 1, echo: 1 };
+		// How far the beds rise and recede.
+		this.tide = 0;
+		// For measuring: a distant instrument's tap is all of it, not only its dry part.
+		this.tapWhole = false;
 		this.wanted = { space: 1, echo: 1 };
 		this.sort();
 	}
@@ -349,6 +373,8 @@ export class Console {
 		this.holeEnv = ho < 1e-6 ? 0 : ho;
 
 		let bedsReady = false;
+		const tide = song.ctx.playing ? this.tide : 0;
+		const seconds = tide ? (song.ctx.beat * 60) / song.ctx.bpm : 0;
 		for (const index of this.order) {
 			const strip = this.strips[index];
 			const [L, R] = song.out[index];
@@ -363,6 +389,10 @@ export class Console {
 				continue;
 			}
 			strip.fresh = false;
+			if (strip.floored && strip.overSub !== song.subLayer >= 0) {
+				strip.overSub = song.subLayer >= 0;
+				strip.retune();
+			}
 			strip.tail = song.sounding[index] ? this.sr * 6 : strip.tail - n;
 			if (strip.fx.length || strip.tail > 0) {
 				for (const { unit } of strip.fx) unit.process(L, R, L, R, n);
@@ -389,7 +419,7 @@ export class Console {
 			let ec = now.echo;
 			// Faders glide over about 25 ms.
 			const glide = Math.min(1, (n / this.sr) * 40);
-			const dg = (target.gain - g) * glide * step;
+			const dg = (target.gain * (tide ? tideAt(strip.role, seconds, song.ctx.base, tide) : 1) - g) * glide * step;
 			const dl = (target.l - pl) * glide * step;
 			const dr = (target.r - pr) * glide * step;
 			const ds = (target.space - sp) * glide * step;
@@ -405,6 +435,8 @@ export class Console {
 			// The bass's own upper layer is locked to the sub already.
 			const breathes = !isDrums && strip.role !== 'bass' && strip.role !== 'rattle';
 			const frontShare = mix.front;
+			const { hallL, hallR } = layer.engine;
+			const whole = hallL && this.tapWhole;
 			let peak = 0;
 			for (let i = 0; i < n; i++) {
 				g += dg;
@@ -443,6 +475,16 @@ export class Console {
 				if (frontShare) front[i] += (l + r) * frontShare;
 				spaceL[i] += l * sp;
 				spaceR[i] += r * sp;
+				if (hallL) {
+					const hl = hallL[i] * g * pl;
+					const hr = hallR[i] * g * pr;
+					spaceL[i] += hl * sp;
+					spaceR[i] += hr * sp;
+					if (whole) {
+						hallL[i] = hl + l;
+						hallR[i] = hr + r;
+					}
+				}
 				echoIn[i] += (l + r) * 0.5 * ec;
 				if (kickLow) {
 					const k = kickLow[i] * g;
@@ -471,7 +513,7 @@ export class Console {
 			strip.level = peak;
 			// Once an effect's tail has died away the strip rests.
 			if (!song.sounding[index] && peak < 1e-6) strip.tail = 0;
-			if (this.taps) this.tap(index, L, R, n);
+			if (this.taps) this.tap(index, whole ? hallL : L, whole ? hallR : R, n);
 		}
 
 		if (this.dry) return;

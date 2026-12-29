@@ -4,11 +4,12 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { generateComposition, STYLE_ORDER, STYLES } from '../js/generate.js';
+import { generateComposition, generatePattern, STYLE_ORDER, STYLES } from '../js/generate.js';
 import { encode, encodeStored, decode, EarlierLink } from '../js/share.js';
 import { changeBase, cleanComposition, clone } from '../js/state.js';
 import { BASES, isValidTempo, tempoBpm, indexRatio } from '../js/tuning.js';
 import { neededSources, makeSource } from '../js/audio/sources.js';
+import { drumRows } from '../js/instruments.js';
 
 const bare = (c) => JSON.stringify({ ...c, layers: c.layers.map(({ id, ...l }) => l) });
 
@@ -22,10 +23,9 @@ test('surprises keep the chosen base and never leave a layer empty', () => {
 		assert.ok(isValidTempo(c.tempo, base));
 		assert.ok(c.layers.length >= 3 && c.layers.length <= 8);
 		for (const l of c.layers) assert.ok(l.pattern.notes.length, `${c.style} ${l.role} ${i}`);
-		// Something is heard in every section, and everything in the first.
+		// Something is heard in every section, and the ground and the beat in the first.
 		for (let s = 0; s < c.form.count; s++) assert.ok(c.layers.some((l) => l.sections === -1 || (l.sections >> s) & 1));
-		// Only a glitch or another texture may wait for a quieter section.
-		assert.ok(c.layers.every((l) => l.sections === -1 || l.sections & 1 || l.role === 'texture'));
+		for (const role of ['drone', 'bass', 'drums']) if (c.layers.some((l) => l.role === role)) assert.ok(c.layers.some((l) => l.role === role && l.sections & 1), `${c.style} ${role} ${i}`);
 		assert.ok(c.layers.filter((l) => l.sections === -1 || l.sections & 1).length >= 3);
 		if (c.layers.some((l) => (l.pattern.length / l.pattern.rate) % c.meter && c.meter % (l.pattern.length / l.pattern.rate))) odd++;
 	}
@@ -73,7 +73,7 @@ test('links from earlier generators still bring back their songs', async () => {
 			m: c.meter,
 			h: c.harmony,
 			f: [c.form.bars, c.form.count, c.form.fills],
-			s: c.space,
+			s: { ...c.space, far: undefined, tide: undefined },
 			e: c.echo,
 			l: c.layers.map((x) => {
 				// Added since, and silent at their defaults.
@@ -101,14 +101,20 @@ test('links from earlier generators still bring back their songs', async () => {
 	}
 });
 
-test('links from generator 4 still bring back their songs', async () => {
-	const shape = (c) => JSON.stringify({ p: c.palette, r: c.root, t: c.tempo, m: c.meter, h: c.harmony, f: c.form, s: c.space, e: c.echo, l: c.layers.map(({ id, ...x }) => x) });
+test('links from generators 4 and 5 still bring back their songs', async () => {
+	const shape = (c) => JSON.stringify({ p: c.palette, r: c.root, t: c.tempo, m: c.meter, h: c.harmony, f: c.form, s: { ...c.space, far: undefined, tide: undefined }, e: c.echo, l: c.layers.map(({ id, ...x }) => x) });
 	for (const [link, hash] of [
 		['g4.0-32.87.3ws0', '43f748361e66'],
 		['g4.0-42.36.z4wv', 'e70308b6565a'],
 		['g4.0-42.3g.d6pt', '17cabff3b4fe'],
 		['g4.0-42.3n.a7pb', '839a24603eae'],
 		['g4.1-42.6f.yglo', 'bab80bcb171b'],
+		['g5.0-42.3g.79nx', '836c0bd0dc19'],
+		['g5.2-36.3g.rvjf', 'dfde92a5c3ba'],
+		['g5.0-36.5w.vn40', 'd8667a733cc7'],
+		['g5.6-32.25.9i0e', '9e0448e1a109'],
+		['g5.x.39u.yvqe', 'e5303b424f6c'],
+		['g5.11-36.rj.wf75', '5149eb47d189'],
 	]) {
 		const c = await decode(link);
 		assert.ok(!c.outdated, link);
@@ -121,6 +127,71 @@ test('links from the first SEEKER are recognized and left to it', async () => {
 	for (const link of ['g2.0.3gda.lmse', 'g1.x.abc.0000', 'g2.7.2kq8f0.k3x1.jW10']) await assert.rejects(decode(link), EarlierLink);
 	const old = `j${Buffer.from(JSON.stringify([2, 'old', 0, [1], 2, [15, 8], 0, [0], [55, 50], [2, 35, 45], 85, []])).toString('base64url')}`;
 	await assert.rejects(decode(old), EarlierLink);
+});
+
+test('a surprise is sparse, and nothing in it is struck', () => {
+	const struck = new Set(['pluck', 'keys', 'strings']);
+	const tuned = new Set(['glass', 'wood', 'metal', 'water', 'electric', 'skin', 'dust']);
+	const rates = [];
+	for (let i = 0; i < 420; i++) {
+		const c = generateComposition(i * 977 + 5, STYLE_ORDER[i % STYLE_ORDER.length], BASES[i % 4]);
+		const bpm = tempoBpm(c.tempo, c.base);
+		let rate = 0;
+		for (const l of c.layers) {
+			assert.ok(!struck.has(l.engine), `${l.engine} in ${c.style}`);
+			assert.notEqual(l.role, 'arp');
+			if (l.engine === 'bells') assert.equal(l.params.exciter, 'bow');
+			if (l.engine === 'perc') assert.ok(!tuned.has(l.params.kit), l.params.kit);
+			const names = l.engine === 'drums' ? drumRows(l.params.style) : null;
+			if (names) for (const n of l.pattern.notes) assert.ok(!['tom', 'block', 'ping', 'conga', 'metal', 'anvil', 'pin'].includes(names[n[1]]), names[n[1]]);
+			if (['drums', 'perc', 'bass', 'rattle'].includes(l.engine)) continue;
+			const minutes = l.pattern.length / l.pattern.rate / bpm;
+			const starts = [...new Set(l.pattern.notes.map((n) => n[0]))].sort((a, b) => a - b);
+			let playing = 0;
+			for (let s = 0; s < c.form.count; s++) playing += l.sections === -1 || (l.sections >> s) & 1 ? 1 / c.form.count : 0;
+			rate += (starts.length / minutes) * playing;
+			if (l.role !== 'melody') continue;
+			// The notes come one at a time, and rest for a third of the song.
+			assert.equal(starts.length, l.pattern.notes.length);
+			for (let k = 1; k < starts.length; k++) assert.ok(((starts[k] - starts[k - 1]) / l.pattern.rate) * (60 / bpm) > 1.5, `${c.style} ${l.engine} notes too close`);
+			assert.ok(playing < 0.76, `${c.style} notes ${playing}`);
+		}
+		rates.push(rate);
+	}
+	rates.sort((a, b) => a - b);
+	assert.ok(rates[210] < 16, `median ${rates[210]}`);
+	assert.ok(rates[378] < 26, `nine in ten ${rates[378]}`);
+});
+
+test('with drums, sections differ and something changes at nearly every line', () => {
+	let lines = 0;
+	let changed = 0;
+	for (let i = 0; i < 200; i++) {
+		const c = generateComposition(i * 31 + 7, 'seeker', 42);
+		const at = (s) => c.layers.map((l) => (l.sections >> s) & 1).join('');
+		assert.ok(c.form.count >= 4);
+		for (let s = 1; s < c.form.count; s++) {
+			lines++;
+			if (at(s) !== at(s - 1)) changed++;
+		}
+		// The first has the drums and the sub.
+		for (const role of ['drums', 'bass', 'drone']) assert.ok(c.layers.some((l) => l.role === role && l.sections & 1), role);
+	}
+	assert.ok(changed / lines > 0.95, `${changed} of ${lines}`);
+});
+
+test('a new pattern for the loose half of a kit brings no second kick', () => {
+	let seen = 0;
+	for (let i = 0; i < 120; i++) {
+		const c = generateComposition(i * 53 + 1, null, 42);
+		const kits = c.layers.filter((l) => l.engine === 'drums');
+		if (kits.length < 2) continue;
+		seen++;
+		assert.ok(kits[0].pattern.notes.some((n) => n[1] === 0), c.style);
+		const { notes } = generatePattern(c, kits[1]);
+		assert.ok(notes.length && notes.every((n) => n[1] !== 0), c.style);
+	}
+	assert.ok(seen > 20, `${seen} songs with a split kit`);
 });
 
 test('every pitch is a harmonic of the base', () => {

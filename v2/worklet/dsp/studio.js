@@ -46,6 +46,7 @@ export class Studio {
 				break;
 			case 'space':
 				this.console.space.set(msg.space);
+				this.console.tide = msg.space.tide || 0;
 				break;
 			case 'echo':
 				this.console.echo.set(msg.echo);
@@ -118,5 +119,5 @@ export function layerSpec(layer, active) {
 }
 
 export function stripSpec(layer, audible) {
-	return { role: layer.role, volume: layer.volume, pan: layer.pan, space: layer.space, echo: layer.echo, sidechain: layer.sidechain, fx: layer.fx, audible };
+	return { role: layer.role, engine: layer.engine, volume: layer.volume, pan: layer.pan, space: layer.space, echo: layer.echo, sidechain: layer.sidechain, fx: layer.fx, audible };
 }

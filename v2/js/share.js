@@ -7,7 +7,7 @@
 //         generator version, style, base (left out for 48 Hz), and seed; the four
 //         characters after the seed fingerprint the generated song, so one that no
 //         longer comes out the same is recognized. Edits since then travel as a
-//         patch. Older generators are kept (gen3/), so their links stay true.
+//         patch. Older generators are kept (gen3/, gen5/), so their links stay true.
 //   full  "z…": the whole song packed into positional arrays (parameters as
 //         knob-grid integers, notes as small deltas), deflated, base64url.
 //
@@ -28,10 +28,9 @@ const NOW = { version: GENERATOR_VERSION, INSTRUMENTS, EFFECTS, generateComposit
 
 // A generator and the parameters it knew. Old ones are fetched when a link needs them.
 async function generator(version) {
-	if (version === 4) return { ...NOW, version, generateComposition: (seed, style, hz) => generateComposition(seed, style, hz, version) };
-	if (version !== 3) return NOW;
-	const [{ generateComposition: generate }, defs] = await Promise.all([import('./gen3/generate.js'), import('./gen3/instruments.js')]);
-	return { version: 3, INSTRUMENTS: defs.INSTRUMENTS, EFFECTS: defs.EFFECTS, generateComposition: generate };
+	if (version < 3 || version > 5) return NOW;
+	const [made, defs] = await Promise.all(version === 3 ? [import('./gen3/generate.js'), import('./gen3/instruments.js')] : [import('./gen5/generate.js'), import('./gen5/instruments.js')]);
+	return { version, INSTRUMENTS: defs.INSTRUMENTS, EFFECTS: defs.EFFECTS, generateComposition: (seed, style, hz) => made.generateComposition(seed, style, hz, version) };
 }
 
 const ROLE_ORDER = Object.keys(ROLES);
@@ -68,7 +67,7 @@ export function pack(comp, withOrigin = false, as = NOW) {
 		comp.tempo,
 		pct(comp.swing),
 		comp.harmony,
-		[pct(comp.space.size), pct(comp.space.tone), SPACES.indexOf(comp.space.kind), pct(comp.space.shimmer), pct(comp.space.clear)],
+		[pct(comp.space.size), pct(comp.space.tone), SPACES.indexOf(comp.space.kind), pct(comp.space.shimmer), pct(comp.space.clear), ...(as.version > 5 ? [pct(comp.space.far), pct(comp.space.tide)] : [])],
 		[comp.echo.time, pct(comp.echo.feedback), pct(comp.echo.tone)],
 		pct(comp.master.volume),
 		comp.layers.map((l) => {
@@ -133,7 +132,7 @@ export function unpack(data) {
 		tempo,
 		swing: swing / 100,
 		harmony,
-		space: { size: space[0] / 100, tone: space[1] / 100, kind: SPACES[space[2]], shimmer: space[3] / 100, clear: space[4] / 100 },
+		space: { size: space[0] / 100, tone: space[1] / 100, kind: SPACES[space[2]], shimmer: space[3] / 100, clear: space[4] / 100, far: (space[5] || 0) / 100, tide: (space[6] || 0) / 100 },
 		echo: { time: echo[0], feedback: echo[1] / 100, tone: echo[2] / 100 },
 		master: { volume: volume / 100 },
 		layers: (layers || []).map((l) => {

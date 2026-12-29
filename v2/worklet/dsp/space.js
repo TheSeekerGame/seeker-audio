@@ -40,8 +40,11 @@ export const SPACES = {
 	// After the halls of Low Pass and Sieve: a long, dark tail that moves like a slow
 	// chorus, and first reflections that turn around the listener.
 	fog: { scale: [1, 2.1], time: [2.8, 13], diffuse: 3.4, coef: 0.68, high: 0.32, low: 0.5, early: 0.24, pre: 0.035, drift: 0.62, gain: 1, rate: 4.5, spin: 0.21 },
+	// The same halls, measured again: their lows and highs last nearly as long as their
+	// middle, and more of the lows go in. For dark sounds, which it leaves dark.
+	depth: { scale: [1.2, 2.2], time: [7, 18], diffuse: 3.4, coef: 0.68, high: 0.9, low: 0.75, early: 0.24, pre: 0.035, drift: 0.62, gain: 1, rate: 4.5, spin: 0.21, hp: 110, rest: 1e-10 },
 };
-export const SPACE_ORDER = ['room', 'plate', 'hall', 'void', 'mist', 'fog'];
+export const SPACE_ORDER = ['room', 'plate', 'hall', 'void', 'mist', 'fog', 'depth'];
 
 function powerOfTwo(n) {
 	let size = 1;
@@ -218,8 +221,8 @@ export class Space {
 		this.preLen = clamp(Math.round((s.pre + size * 0.02) * sr), 1, this.preSize - 2);
 		this.diffL.set(s.diffuse, s.coef);
 		this.diffR.set(s.diffuse, s.coef);
-		this.inHpL.set(210, 0.6, sr);
-		this.inHpR.set(210, 0.6, sr);
+		this.inHpL.set(s.hp || 210, 0.6, sr);
+		this.inHpR.set(s.hp || 210, 0.6, sr);
 		this.inLpL.setFreq(lerp(3800, 13000, tone), sr);
 		this.inLpR.setFreq(lerp(3800, 13000, tone), sr);
 		this.drift = (s.drift * sr) / 1000;
@@ -243,7 +246,7 @@ export class Space {
 			const a = Math.abs(inL[i]) + Math.abs(inR[i]);
 			if (a > peak) peak = a;
 		}
-		if (peak < 1e-6 && this.energy < 1e-7 && !this.pending) {
+		if (peak < 1e-6 && this.energy < (this.space.rest || 1e-7) && !this.pending) {
 			this.energy = 0;
 			return;
 		}

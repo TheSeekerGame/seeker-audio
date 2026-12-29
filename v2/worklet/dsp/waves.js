@@ -18,6 +18,9 @@ const SHAPES = {
 	voice: (n) => 0.66 / n ** 1.12,
 	gut: (n) => (n <= 18 ? (0.66 * (n % 3 ? 1 : 0.55)) / n ** 1.08 : 0),
 	reed: (n) => (n % 2 ? 0.8 / n ** 1.2 : 0.06 / n),
+	sub: (n) => [0, 1, 0.42, 0.17, 0.09, 0.05, 0.025][n],
+	throat: (n) => (n <= 14 ? n ** -0.9 : 0),
+	far: (n) => (n <= 12 ? n ** -1.6 : 0),
 	line: (n) => [0, 0.9, 0.31, 0.24, 0.08, 0.063, 0.027, 0.018, 0.009, 0.007][n],
 };
 
@@ -163,6 +166,13 @@ export class Swell {
 		}
 		return this.value;
 	}
+}
+
+// One sample of a cycle.
+export function readWave(table, phase) {
+	const x = phase * WAVE_SIZE;
+	const i = x | 0;
+	return table[i] + (table[i + 1] - table[i]) * (x - i);
 }
 
 // Quieter as it climbs, a little louder as it sinks: even to the ear.
