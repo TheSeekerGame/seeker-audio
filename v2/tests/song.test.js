@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { generateComposition, generatePattern, STYLE_ORDER, STYLES } from '../js/generate.js';
+import { generateComposition, generatePattern, evolvePattern, STYLE_ORDER, STYLES } from '../js/generate.js';
+import { Rng } from '../js/rng.js';
 import { encode, encodeStored, decode, EarlierLink } from '../js/share.js';
 import { changeBase, cleanComposition, clone } from '../js/state.js';
 import { BASES, isValidTempo, tempoBpm, indexRatio } from '../js/tuning.js';
@@ -254,5 +255,28 @@ test('every module of the page can be read and finds its imports', async () => {
 		await import(new URL(file, root)).catch((error) => {
 			if (error instanceof SyntaxError || error.code === 'ERR_MODULE_NOT_FOUND') assert.fail(`${file}: ${error.message}`);
 		});
+	}
+});
+
+test('varying a pattern never hides a note under a longer one or cuts a held one short', () => {
+	const inside = (notes) => notes.some((a) => notes.some((b) => a !== b && a[1] === b[1] && b[0] > a[0] && b[0] < a[0] + a[2]));
+	const steps = (notes) => new Set(notes.flatMap((x) => Array.from({ length: x[2] }, (_, i) => x[0] + i))).size;
+	for (let seed = 1; seed <= 120; seed++) {
+		const comp = generateComposition(seed * 31 + 5, null, 48);
+		const rng = new Rng(seed);
+		for (const layer of comp.layers) {
+			if (inside(layer.pattern.notes)) continue;
+			for (let i = 0; i < 6; i++) layer.pattern = evolvePattern(comp, layer, rng);
+			assert.ok(!inside(layer.pattern.notes), `${layer.engine} of song ${seed}`);
+		}
+		// One note held through the whole loop, on instruments that play one at a time,
+		// may be parted into several, but the loop stays full.
+		for (const engine of ['rattle', 'bass', 'line']) {
+			const layer = { ...comp.layers[0], engine, role: engine === 'line' ? 'melody' : engine, pattern: { rate: 1, length: 16, notes: [[0, 0, 16, 0.8, 1]] } };
+			for (let i = 0; i < 4; i++) {
+				layer.pattern = evolvePattern(comp, layer, rng);
+				assert.equal(steps(layer.pattern.notes), 16, `${engine} of song ${seed}: ${JSON.stringify(layer.pattern.notes)}`);
+			}
+		}
 	}
 });

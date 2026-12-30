@@ -160,6 +160,11 @@ export class Grid {
 			const y = this.rowToY(g, row) + 2;
 			const w = Math.min(len, pattern.length - step) * g.colW - 3;
 			const hgt = g.rowH - 4;
+			// A note that starts inside a longer one of its row stands out from it.
+			if (pattern.notes.some((x) => x[1] === row && x[0] < step && step < x[0] + x[2])) {
+				g2.fillStyle = '#000';
+				roundRect(g2, x - 2, y, w + 4, hgt, Math.min(5, hgt / 2));
+			}
 			g2.globalAlpha = 0.35 + vel * 0.65;
 			g2.fillStyle = color;
 			roundRect(g2, x, y, w, hgt, Math.min(5, hgt / 2));
@@ -231,7 +236,10 @@ export class Grid {
 			if (hit.step < 0 || hit.step >= layer.pattern.length) return;
 			canvas.setPointerCapture(event.pointerId);
 			const notes = layer.pattern.notes;
-			const existing = notes.find((x) => x[1] === hit.row && hit.step >= x[0] && hit.step < x[0] + x[2]);
+			// The one on top, where one lies inside another.
+			const existing = notes.filter((x) => x[1] === hit.row && hit.step >= x[0] && hit.step < x[0] + x[2]).sort((a, b) => a[0] - b[0]).pop();
+			// What a longer note would cover.
+			const after = notes.filter((x) => x[1] === hit.row && x[0] > (existing ? existing[0] : hit.step));
 			const gesture = `grid:${performance.now()}`;
 			if (existing) {
 				if (event.shiftKey || event.altKey) {
@@ -242,11 +250,11 @@ export class Grid {
 					if (event.shiftKey) this.audition(hit.row);
 					return;
 				}
-				this.drag = { note: existing, start: existing[0], moved: false, gesture, remove: true };
+				this.drag = { note: existing, start: existing[0], after, moved: false, gesture, remove: true };
 			} else {
 				const note = [hit.step, hit.row, 1, 0.8, 1];
 				this.app.change((comp) => comp.layers[this.app.selected].pattern.notes.push(note), { coalesce: gesture });
-				this.drag = { note, start: hit.step, moved: false, gesture, remove: false };
+				this.drag = { note, start: hit.step, after, moved: false, gesture, remove: false };
 				this.audition(hit.row);
 			}
 		});
@@ -254,13 +262,22 @@ export class Grid {
 			if (!this.drag) return;
 			const hit = this.hit(event);
 			if (!hit) return;
-			const { note, start } = this.drag;
+			const { note, start, after } = this.drag;
 			const length = this.layer.pattern.length;
 			const len = Math.max(1, Math.min(length - start, hit.step - start + 1));
 			if (len !== note[2]) {
 				this.drag.moved = true;
 				this.drag.remove = false;
-				this.app.change(() => (note[2] = len), { coalesce: this.drag.gesture });
+				this.app.change(
+					(comp) => {
+						note[2] = len;
+						// A note takes the place of those it is drawn over: left underneath, they
+						// would go unseen and cut it short. Drawing it shorter again brings them back.
+						const { pattern } = comp.layers[this.app.selected];
+						pattern.notes = pattern.notes.filter((x) => !after.includes(x)).concat(after.filter((x) => x[0] >= start + len));
+					},
+					{ coalesce: this.drag.gesture },
+				);
 			}
 		});
 		const end = () => {

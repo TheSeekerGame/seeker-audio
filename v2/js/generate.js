@@ -246,35 +246,71 @@ export function pickEngine(role, rng, styleId, temper = null) {
 	return rng.weighted(entry?.engines || ROLE_ENGINES[role] || ROLE_ENGINES.melody);
 }
 
+// Instruments that end a note when the next begins.
+const ONE_AT_A_TIME = ['bass', 'rattle', 'line'];
+
 // Gentle variation: moves, adds, or drops a note or two, keeping the pattern's shape.
+// Never puts a note where a longer one already sounds in its row.
 export function evolvePattern(comp, layer, rng = new Rng()) {
 	const pattern = layer.pattern;
 	const notes = pattern.notes.map((x) => x.slice());
 	const n = comp.palette.length;
 	const drums = isDrums(layer);
-	const occupied = (step, row) => notes.some((x) => x[0] === step && x[1] === row);
-	const changes = rng.int(1, 2);
-	for (let c = 0; c < changes; c++) {
+	const single = ONE_AT_A_TIME.includes(layer.engine);
+	// Whether a note would share its row with another one at any moment.
+	const taken = (note, row) => notes.some((x) => x !== note && x[1] === row && x[0] < note[0] + note[2] && note[0] < x[0] + x[2]);
+	// Whether long notes fill the loop without a gap. Then it stays so.
+	const unbroken = () => notes.some((x) => x[2] > 1) && new Set(notes.flatMap((x) => Array.from({ length: x[2] }, (_, i) => x[0] + i))).size === pattern.length;
+	const change = () => {
 		const roll = rng.next();
 		if (notes.length && roll < 0.45) {
 			const note = rng.pick(notes);
 			if (drums) note[3] = round2(Math.min(1, Math.max(0.2, note[3] + rng.range(-0.2, 0.2))));
 			else {
 				const row = note[1] + rng.pick([-1, 1, -2, 2]);
-				if (row >= -2 * n && row <= 3 * n && !occupied(note[0], row)) note[1] = row;
+				if (row < -2 * n || row > 3 * n || taken(note, row)) return false;
+				note[1] = row;
 			}
-		} else if (roll < 0.7 && notes.length > 2) {
+			return true;
+		}
+		if (roll < 0.7 && notes.length > 2) {
 			// Never the kick on the first beat: it holds everything together.
 			const candidates = notes.filter((x) => (drums ? !(x[0] === 0 && x[1] === 0) : x[0] % pattern.rate !== 0));
 			const victim = rng.pick(candidates.length ? candidates : notes);
+			const held = single && unbroken();
 			notes.splice(notes.indexOf(victim), 1);
-		} else if (notes.length) {
-			const source = rng.pick(notes);
-			const step = (source[0] + rng.pick([1, 2, -1, Math.max(1, Math.round(pattern.rate))])) % pattern.length;
-			const row = drums ? source[1] : source[1] + rng.pick([0, 1, -1, 2]);
-			if (step >= 0 && !occupied(step, row)) notes.push([step, row, 1, round2(rng.range(0.45, 0.75)), rng.chance(0.4) ? 0.75 : 1]);
+			if (held) {
+				const before = notes.find((x) => x[0] + x[2] === victim[0]);
+				const after = notes.find((x) => x[0] === victim[0] + victim[2]);
+				if (before) before[2] += victim[2];
+				else if (after) {
+					after[0] = victim[0];
+					after[2] += victim[2];
+				}
+			}
+			return true;
 		}
-	}
+		if (!notes.length) return false;
+		const source = rng.pick(notes);
+		const step = (source[0] + rng.pick([1, 2, -1, Math.max(1, Math.round(pattern.rate))])) % pattern.length;
+		const row = drums ? source[1] : source[1] + rng.pick([0, 1, -1, 2]);
+		const note = [step, row, 1, round2(rng.range(0.45, 0.75)), rng.chance(0.4) ? 0.75 : 1];
+		if (step < 0 || taken(note, row)) return false;
+		if (single) {
+			if (notes.some((x) => x[0] === step)) return false;
+			// It would end a note that is still held: it takes over the rest of it, always.
+			const held = notes.find((x) => x[0] < step && step < x[0] + x[2]);
+			if (held) {
+				note[2] = held[0] + held[2] - step;
+				note[4] = 1;
+				held[2] = step - held[0];
+			}
+		}
+		notes.push(note);
+		return true;
+	};
+	let left = rng.int(1, 2);
+	for (let tries = 0; left > 0 && tries < 12; tries++) if (change()) left--;
 	return cleanPattern({ ...pattern, notes }, drums);
 }
 
