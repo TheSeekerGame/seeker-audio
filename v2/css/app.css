@@ -680,7 +680,7 @@ a.menu-item {
 
 .tooltip {
 	position: fixed;
-	z-index: 50;
+	z-index: 90;
 	pointer-events: none;
 	padding: 5px 8px;
 	border: 1px solid var(--line-2);

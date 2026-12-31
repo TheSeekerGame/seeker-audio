@@ -2,13 +2,12 @@
 // to 63 placed at its pitch. Simple harmonics sit near the centre, complex ones
 // at the edge. Touch a harmonic to add it to the song or remove it.
 
-import { h, modal } from './dom.js';
+import { h, modal, showTip, hideTip } from './dom.js';
 import { foldHarmonic, foldValue, ratioLabel, normalizePalette, nearestIndex } from '../tuning.js';
 import { FAMILIES } from '../moods.js';
-import { changePalette, moodFor } from '../state.js';
+import { changePalette, moodFor, clone } from '../state.js';
 
 const MAX_CANDIDATE = 63;
-const MIN_NOTES = 3;
 const MAX_NOTES = 12;
 
 export function openPaletteEditor(app) {
@@ -17,6 +16,20 @@ export function openPaletteEditor(app) {
 	const status = h('p', {});
 	const families = h('div', { class: 'ratio-chips' });
 	let hover = null;
+	// The song as it was when this opened. Every choice starts from it, so a harmonic taken
+	// out and put back brings its notes back as they were.
+	const { palette: first, harmony, layers } = clone(app.comp);
+	const choose = (harmonics) =>
+		app.change((c) => {
+			c.palette = [...first];
+			c.harmony = [...harmony];
+			c.layers.forEach((layer, i) => {
+				layer.pattern = clone(layers[i].pattern);
+				layer.fx = clone(layers[i].fx);
+			});
+			changePalette(c, harmonics);
+			c.mood = moodFor(c.palette)?.id || null;
+		});
 	let nodes = [];
 
 	const candidates = () => {
@@ -66,12 +79,12 @@ export function openPaletteEditor(app) {
 		for (const n of nodes) {
 			const on = palette.includes(n.x);
 			const r = 2 + 3.2 * Math.max(0, 1 - Math.log2(n.x) / 7);
-			g.fillStyle = on ? '#f2f2f2' : n === hover ? '#8a8a94' : '#3d3d45';
+			g.fillStyle = on ? '#f2f2f2' : n.x === hover?.x ? '#8a8a94' : '#3d3d45';
 			g.beginPath();
 			g.arc(n.px, n.py, on ? r + 1.5 : r, 0, Math.PI * 2);
 			g.fill();
-			if (on || n === hover) {
-				g.fillStyle = on ? '#ececef' : '#a9a9b2';
+			if (on) {
+				g.fillStyle = '#ececef';
 				g.fillText(n.label, n.px, n.py - r - 9);
 			}
 		}
@@ -81,7 +94,7 @@ export function openPaletteEditor(app) {
 		const palette = app.comp.palette;
 		chips.replaceChildren(...palette.map((x) => h('span', { class: 'ratio-chip' }, ratioLabel(foldHarmonic(x)))));
 		const mood = moodFor(palette);
-		status.textContent = `${palette.length} notes per octave${mood ? ` — the “${mood.name}” mood` : ''}. The root (1) always stays.`;
+		status.textContent = `${palette.length} ${palette.length === 1 ? 'note' : 'notes'} per octave${mood ? ` — the “${mood.name}” mood` : ''}. The root (1) always stays.`;
 		layout();
 	};
 
@@ -100,12 +113,11 @@ export function openPaletteEditor(app) {
 		const palette = app.comp.palette;
 		if (x === 1) return;
 		const on = palette.includes(x);
-		if (on && palette.length <= MIN_NOTES) return;
 		if (!on && palette.length >= MAX_NOTES) return;
 		// Two harmonics that fold to the same pitch would duplicate a degree.
 		if (!on && palette.some((p) => Math.abs(foldValue(p) - foldValue(x)) < 1e-9)) return;
 		const next = on ? palette.filter((p) => p !== x) : [...palette, x];
-		app.change((c) => changePalette(c, next));
+		choose(next);
 		if (!on) preview(x);
 		refresh();
 	};
@@ -126,15 +138,28 @@ export function openPaletteEditor(app) {
 		return best;
 	};
 
-	canvas.addEventListener('pointermove', (event) => {
-		const n = pick(event);
-		if (n !== hover) {
-			hover = n;
-			layout();
-		}
+	// Which harmonic this is, its place in the octave, and where it really sounds.
+	const point = (n) => {
+		if (n?.x === hover?.x) return;
+		hover = n;
+		canvas.style.cursor = n && n.x !== 1 ? 'pointer' : 'default';
+		layout();
+		if (!n) return hideTip();
+		const rect = canvas.getBoundingClientRect();
+		const name = n.x === 1 ? 'fundamental' : `harmonic ${n.x}`;
+		showTip(rect.left + n.px, rect.top + n.py, h('span', {}, name, h('small', {}, `${n.x === 1 ? '' : ` · ${n.label}`} · ${app.comp.base * n.x} hz`)));
+	};
+	canvas.addEventListener('pointermove', (event) => point(pick(event)));
+	// A finger is gone as soon as it has touched: what it touched stays named for a moment.
+	let leaving = 0;
+	canvas.addEventListener('pointerleave', (event) => {
+		clearTimeout(leaving);
+		leaving = setTimeout(() => point(null), event.pointerType === 'mouse' ? 0 : 1400);
 	});
+	canvas.addEventListener('pointerenter', () => clearTimeout(leaving));
 	canvas.addEventListener('pointerdown', (event) => {
 		const n = pick(event);
+		point(n);
 		if (n) toggle(n.x);
 	});
 
@@ -152,7 +177,7 @@ export function openPaletteEditor(app) {
 							if (members.some((m) => Math.abs(foldValue(m) - foldValue(x)) < 1e-9)) continue;
 							members.push(x);
 						}
-						app.change((c) => changePalette(c, normalizePalette(members)));
+						choose(normalizePalette(members));
 						refresh();
 					},
 				},
@@ -170,6 +195,6 @@ export function openPaletteEditor(app) {
 		h('div', { class: 'section-head', style: { margin: '6px 0 0' } }, 'start from a family'),
 		families,
 		h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => close() }, 'done')),
-	]);
+	], { onClose: () => (clearTimeout(leaving), hideTip()) });
 	requestAnimationFrame(refresh);
 }

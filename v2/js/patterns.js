@@ -715,7 +715,7 @@ export function phrasePattern(h, rng, { pace = 1 } = {}) {
 	// Three pitch classes: one the song rests on, and two of the simplest others.
 	const home = rng.pick([...h.restDegrees]);
 	const others = rng.shuffle(h.scale.filter((r) => r !== home)).slice(0, 2);
-	const rows = [home + n * rng.pick([1, 1, 2]), others[0] + n, (others[1] ?? home) + n * rng.pick([1, 1, 2])];
+	const rows = [home + n * rng.pick([1, 1, 2]), (others[0] ?? home) + n, (others[1] ?? home) + n * rng.pick([1, 1, 2])];
 	const line = rng.weighted([
 		[[0, 1, 2, 1], 3],
 		[[0, 2, 1, 2, 0], 2],

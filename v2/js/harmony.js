@@ -70,6 +70,8 @@ export function openVoicing(rows, n) {
 export function chooseProgression(palette, chord, bars, rng) {
 	if (bars <= 1) return [0];
 	const n = palette.length;
+	// The fundamental alone has nowhere to go.
+	if (n === 1) return new Array(bars).fill(0);
 	const options = [];
 	for (let s = -(n - 1); s <= n - 1; s++) {
 		if (s === 0) continue;

@@ -54,7 +54,7 @@ export class Field {
 		if (this.caption.textContent !== this.app.flow.caption) this.caption.textContent = this.app.flow.caption;
 		const comp = this.app.comp;
 		const mood = moodFor(comp.palette);
-		this.leftLabel.textContent = `${mood ? mood.name : 'custom'} · ${comp.palette.length} notes`;
+		this.leftLabel.textContent = `${mood ? mood.name : 'custom'} · ${comp.palette.length} ${comp.palette.length === 1 ? 'note' : 'notes'}`;
 		this.rightLabel.textContent = `root ${rootHz(comp.root, comp.base)} hz`;
 		this.layout(false);
 	}
