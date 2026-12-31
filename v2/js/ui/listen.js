@@ -64,14 +64,15 @@ export class Listen {
 		this.name = h('h1', {});
 		this.about = h('p', {});
 		this.strip = h('div', { class: 'strip', 'aria-hidden': 'true' });
-		this.edit = h('button', { class: 'btn edit', title: 'open it in the studio', onclick: edit }, iconEl('tune'), 'edit this song');
+		this.edit = h('button', { class: 'btn edit', title: 'open it in the studio', onclick: edit }, iconEl('draw'), 'edit this song');
 		this.perform = h('button', { class: 'btn perform', title: 'play along', onclick: () => this.startPerforming() }, iconEl('keys20'), 'perform');
 		this.doors = h('div', { class: 'doors' }, this.perform, this.edit);
 		// While performing: play where the web is out of sight, what a phone shows, and the
-		// way back.
+		// ways out.
 		this.play = h('button', { class: 'btn icon', onclick: () => app.togglePlay() });
 		this.tabs = ['keys', 'sound', 'tracks'].map((id) => h('button', { 'data-for': id, onclick: () => this.showPart(id) }, id));
-		this.dock = h('div', { class: 'dock' }, this.play, h('div', { class: 'seg tabs' }, ...this.tabs), h('button', { class: 'btn done', title: 'everything back as it was (esc)', onclick: () => this.stopPerforming() }, 'done'));
+		const way = (icon, name, title, onclick) => h('button', { class: 'btn way', title, 'aria-label': name, onclick }, iconEl(icon), h('span', {}, name));
+		this.dock = h('div', { class: 'dock' }, this.play, h('div', { class: 'seg tabs' }, ...this.tabs), way('eye', 'visuals', 'watch it play', () => this.stopPerforming()), way('draw', 'edit', 'open it in the studio', edit));
 		this.performance = new Performance(app);
 		this.panel = null;
 		this.el = h(
@@ -132,9 +133,11 @@ export class Listen {
 
 	// --- Performing ---------------------------------------------------------------
 
-	async startPerforming() {
+	// `after` is what Escape does, when one did not come from this view.
+	async startPerforming(after = null) {
 		const { app, performance } = this;
 		if (performance.active) return;
+		this.after = after;
 		this.panel ||= new PerformPanel(app, performance, { colors: COLORS, openSound: () => this.showPart('sound') });
 		this.panel.enter();
 		this.el.append(this.panel.keysEl, this.panel.tracksEl);
@@ -142,11 +145,16 @@ export class Listen {
 		this.edit.classList.remove('nudge');
 		this.showPart('keys');
 		app.performing = this.panel;
-		app.stopPerforming = () => this.stopPerforming();
+		app.stopPerforming = () => this.donePerforming();
 		performance.start();
 		this.panel.refresh();
 		await app.ensureAudio();
 		if (performance.active && !app.audio.playing) app.togglePlay(true);
+	}
+
+	donePerforming() {
+		if (this.after) this.after();
+		else this.stopPerforming();
 	}
 
 	stopPerforming() {

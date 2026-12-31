@@ -132,7 +132,20 @@ class Views {
 		this.root = document.getElementById('app');
 		this.studio = null;
 		this.listen = null;
+		this.glide = null;
+		document.addEventListener('pointerdown', () => this.glide?.skipTransition(), true);
+		document.addEventListener('click', (event) => {
+			if (event.target === document.documentElement) document.elementFromPoint(event.clientX, event.clientY)?.closest('button')?.click();
+		});
 		app.openListening = () => this.change(() => this.showListen());
+		// From the studio, and back to it when done.
+		app.openPerforming = () => {
+			app.ensureAudio();
+			this.change(() => {
+				this.showListen();
+				this.listen.startPerforming(() => this.change(() => this.showStudio()));
+			});
+		};
 	}
 
 	showStudio() {
@@ -170,10 +183,16 @@ class Views {
 		this.change(() => this.showStudio());
 	}
 
-	// Where the browser can, the web glides from its place in one view to the other.
+	// Where the browser can, the web glides from its place in one view to the other. A press
+	// meanwhile ends that and goes where it was meant to: the browser gives it to the page
+	// as a whole.
 	change(show) {
 		if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) show();
-		else document.startViewTransition(show);
+		else {
+			const glide = document.startViewTransition(show);
+			this.glide = glide;
+			glide.finished.finally(() => this.glide === glide && (this.glide = null));
+		}
 	}
 }
 

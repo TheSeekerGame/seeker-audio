@@ -45,6 +45,7 @@ export class App {
 		// Says something in passing, and shows the listening view; the interface provides both.
 		this.say = () => {};
 		this.openListening = () => {};
+		this.openPerforming = () => {};
 		// The keys and tracks of someone performing (ui/perform.js), while they do.
 		this.performing = null;
 		this.selected = this.comp.layers.length ? 0 : -1;

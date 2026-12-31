@@ -2,7 +2,7 @@
 // their layer's color as they sound, and the dots themselves are an instrument:
 // press, hold, and slide.
 
-import { h, svg, iconEl, ICONS, showTip, hideTip } from './dom.js';
+import { h, svg, ICONS, showTip, hideTip } from './dom.js';
 import { rootHz } from '../tuning.js';
 import { LAYER_COLORS, isDrums, moodFor } from '../state.js';
 import { webLayout, drawWeb } from './web.js';
@@ -16,10 +16,9 @@ export class Field {
 		this.center = h('button', { class: 'center', 'aria-label': 'play', title: 'play / stop (space)' }, svg(ICONS.play));
 		this.leftLabel = h('div', { class: 'corner left' });
 		this.rightLabel = h('div', { class: 'corner right' });
-		// The next step on the main path (the phone dock says it instead).
+		// The next step on the main path.
 		this.caption = h('div', { class: 'caption', 'aria-hidden': 'true' });
-		this.listen = h('button', { class: 'listen-btn', title: 'watch it play: the view a shared link opens in', 'aria-label': 'listening view', onclick: () => app.openListening() }, iconEl('expand'));
-		this.el = h('div', { class: 'panel field' }, this.canvas, this.leftLabel, this.rightLabel, this.center, this.caption, this.listen);
+		this.el = h('div', { class: 'panel field' }, this.canvas, this.leftLabel, this.rightLabel, this.center, this.caption);
 		this.nodes = [];
 		this.flashes = [];
 		this.pulses = [];

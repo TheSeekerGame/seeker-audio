@@ -61,7 +61,7 @@ export const ICONS = {
 	unlock: icon('<rect x="5.5" y="11" width="13" height="9" rx="2.2"/><path d="M8.5 11V7.5a3.5 3.5 0 0 1 6.8-1.2"/>'),
 	dice: icon('<path d="M12 2.5 14 9.5 21.5 12 14 14.5 12 21.5 10 14.5 2.5 12 10 9.5z"/>'),
 	clear: icon('<path d="M5 19h14"/><path d="m8 15 8-8M8 7l8 8" opacity=".7"/>'),
-	expand: icon('<path d="M14.5 4H20v5.500M20 4l-6 6M9.500 20H4v-5.500M4 20l6-6"/>'),
+	eye: icon('<path d="M2.500 12c2.500-4.500 5.800-6.500 9.500-6.500s7 2 9.500 6.500c-2.500 4.500-5.800 6.500-9.500 6.500s-7-2-9.500-6.500z"/><circle cx="12" cy="12" r="2.800"/>'),
 	tune: icon('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="3.5" r="1.4" fill="currentColor"/><circle cx="19.4" cy="16" r="1.4" fill="currentColor"/><circle cx="6.5" cy="18.5" r="1.4" fill="currentColor"/>'),
 	draw: icon('<path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/><path d="m13.500 7 3.500 3.500"/>'),
 	select: icon('<rect x="4.500" y="4.500" width="15" height="15" rx="1.500" stroke-dasharray="3 3.200"/>'),

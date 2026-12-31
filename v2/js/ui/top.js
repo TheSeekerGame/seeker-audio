@@ -76,10 +76,13 @@ export class Top {
 		this.undo = h('button', { class: 'btn icon', title: 'undo (⌘Z)', 'aria-label': 'undo', onclick: () => app.undo() }, iconEl('undo'));
 		this.redo = h('button', { class: 'btn icon', title: 'redo (⇧⌘Z)', 'aria-label': 'redo', onclick: () => app.redo() }, iconEl('redo'));
 		this.rec = h('button', { class: 'btn rec', title: 'record what you hear to a WAV file', onclick: () => this.toggleRecord() }, iconEl('rec'), h('span', { class: 'wide' }, 'rec'));
+		// The two other ways to be with the song; both lead back here.
+		const mode = (icon, name, title, onclick) => h('button', { class: 'btn', title, onclick }, iconEl(icon), h('span', {}, name));
+		this.modes = h('div', { class: 'modes' }, mode('keys20', 'perform', 'play along', () => app.openPerforming()), mode('eye', 'visuals', 'watch it play: the view a shared link opens in', () => app.openListening()));
 		this.share = h('button', { class: 'btn share', title: 'share a link to this song', onclick: () => this.openShare() }, iconEl('share'), h('span', {}, 'share'));
-		// The next step on the main path, said in a few words (shown in the phone dock).
+		// The next step on the main path, said in a few words (for a screen reader; on screen the web says it).
 		this.caption = h('div', { class: 'hero-caption', 'aria-live': 'polite' });
-		this.hero = h('div', { class: 'hero' }, this.play, this.surprise, this.locks, this.style, this.share, this.caption);
+		this.hero = h('div', { class: 'hero' }, this.play, this.surprise, this.locks, this.style, this.modes, this.share, this.caption);
 		this.menu = h('button', { class: 'btn icon', title: 'songs and help', 'aria-label': 'menu', onclick: () => this.openMenu() }, iconEl('menu'));
 		this.meter = h('div', { class: 'out-meter', title: 'output level' }, h('i'), h('i'));
 		this.el = h(
