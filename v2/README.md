@@ -51,4 +51,6 @@ cd v2 && npm test
 
 `tools/og.html` draws the link-preview card, `og.png` (CC BY 4.0, like the rest of the artwork), from a real moment of a real song; how to capture it is at its top.
 
+`npm run files` rewrites `files.json`, the name of this exact set of files; run it before publishing any change, so that browsers fetch everything anew instead of mixing versions (a test checks it).
+
 `npm run calibrate` measures every kit, percussion set, and bass model and rewrites `worklet/dsp/engines/trims.js`; run it after changing how one of them sounds.
