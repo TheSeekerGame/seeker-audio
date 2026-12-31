@@ -1,11 +1,14 @@
 // The listening view: what a shared link opens. The web fills the page and moves with
 // the music, small instruments show the sound from other sides, and the only things to
-// press are play and "edit this song". Everything is drawn in one loop that stops when
+// press are play, "perform", and "edit this song". Performing puts keys and tracks where
+// the instruments were (perform.js). Everything is drawn in one loop that stops when
 // nothing sounds.
 
 import { h, svg, iconEl, ICONS } from './dom.js';
 import { webLayout, drawWeb, placeOn, OCTAVES } from './web.js';
 import { WavePane, StereoPane, SonogramPane, RidgesPane, rgb, hexToRgb, mix, WHITE } from './visuals.js';
+import { PerformPanel } from './perform.js';
+import { Performance } from '../perform.js';
 import { Scope } from '../audio/scope.js';
 import { LAYER_COLORS, isDrums, moodFor, audibleLayers } from '../state.js';
 import { INSTRUMENTS } from '../instruments.js';
@@ -62,6 +65,15 @@ export class Listen {
 		this.about = h('p', {});
 		this.strip = h('div', { class: 'strip', 'aria-hidden': 'true' });
 		this.edit = h('button', { class: 'btn edit', title: 'open it in the studio', onclick: edit }, iconEl('tune'), 'edit this song');
+		this.perform = h('button', { class: 'btn perform', title: 'play along', onclick: () => this.startPerforming() }, iconEl('keys20'), 'perform');
+		this.doors = h('div', { class: 'doors' }, this.perform, this.edit);
+		// While performing: play where the web is out of sight, what a phone shows, and the
+		// way back.
+		this.play = h('button', { class: 'btn icon', onclick: () => app.togglePlay() });
+		this.tabs = ['keys', 'tracks'].map((id) => h('button', { onclick: () => this.showPart(id) }, id));
+		this.dock = h('div', { class: 'dock' }, this.play, h('div', { class: 'seg tabs' }, ...this.tabs), h('button', { class: 'btn done', title: 'everything back as it was (esc)', onclick: () => this.stopPerforming() }, 'done'));
+		this.performance = new Performance(app);
+		this.panel = null;
 		this.el = h(
 			'div',
 			{ class: 'listen' },
@@ -69,7 +81,7 @@ export class Listen {
 			h('div', { class: 'side left' }, this.wave.el, this.sonogram.el),
 			this.web,
 			h('div', { class: 'side right' }, this.stereo.el, this.ridges.el),
-			h('footer', {}, this.name, this.about, this.strip, this.edit),
+			h('footer', {}, this.name, this.about, this.strip, this.doors, this.dock),
 		);
 
 		// The colour of every octave: that of the layers playing in it.
@@ -102,6 +114,7 @@ export class Listen {
 
 	// Called once the view is on the page.
 	enter() {
+		this.stopPerforming();
 		this.app.audio.show(true);
 		this.reset();
 		this.listened = 0;
@@ -113,7 +126,49 @@ export class Listen {
 	}
 
 	leave() {
+		this.stopPerforming();
 		this.app.audio.show(false);
+	}
+
+	// --- Performing ---------------------------------------------------------------
+
+	async startPerforming() {
+		const { app, performance } = this;
+		if (performance.active) return;
+		this.panel ||= new PerformPanel(app, performance, { colors: COLORS });
+		this.panel.enter();
+		this.el.append(this.panel.keysEl, this.panel.tracksEl);
+		this.el.classList.add('performing');
+		this.edit.classList.remove('nudge');
+		this.showPart('keys');
+		app.performing = this.panel;
+		app.stopPerforming = () => this.stopPerforming();
+		await app.ensureAudio();
+		await performance.start();
+		this.panel.refresh();
+		if (performance.active && !app.audio.playing) app.togglePlay(true);
+	}
+
+	stopPerforming() {
+		if (!this.performance.active && !this.app.performing) return;
+		this.panel.leave();
+		this.performance.stop();
+		this.app.performing = null;
+		this.panel.keysEl.remove();
+		this.panel.tracksEl.remove();
+		this.el.classList.remove('performing');
+		if (this.shown) this.layout();
+		this.moved();
+	}
+
+	// Which part a phone shows.
+	showPart(id) {
+		this.el.dataset.part = id;
+		for (const tab of this.tabs) {
+			tab.classList.toggle('on', tab.textContent === id);
+			tab.setAttribute('aria-pressed', String(tab.textContent === id));
+		}
+		this.layout();
 	}
 
 	reset() {
@@ -142,6 +197,8 @@ export class Listen {
 			this.wasPlaying = audio.playing;
 			this.center.replaceChildren(svg(audio.playing ? ICONS.stop : ICONS.play));
 			this.center.setAttribute('aria-label', audio.playing ? 'stop' : 'play');
+			this.play.replaceChildren(svg(audio.playing ? ICONS.stop : ICONS.play));
+			this.play.setAttribute('aria-label', audio.playing ? 'stop' : 'play');
 			this.moved();
 			this.wake();
 		}
@@ -231,13 +288,14 @@ export class Listen {
 	moved() {
 		clearTimeout(this.stillTimer);
 		this.el.classList.remove('still');
-		if (this.app.audio.playing) this.stillTimer = setTimeout(() => this.el.classList.add('still'), STILL_MS);
+		if (this.app.audio.playing && !this.app.performing) this.stillTimer = setTimeout(() => this.el.classList.add('still'), STILL_MS);
 	}
 
 	second() {
 		if (!this.shown || document.hidden) return;
 		if (this.app.audio.playing) {
 			this.listened++;
+			if (this.app.performing) return;
 			const since = this.listened - NUDGE_AFTER;
 			this.edit.classList.toggle('nudge', since >= 0 && since % NUDGE_EVERY < 5);
 			return;
@@ -259,16 +317,18 @@ export class Listen {
 
 	onTick(tick) {
 		this.levels.push({ at: tick.time, levels: tick.levels });
+		this.app.performing?.showLevels(tick.levels);
 		if (this.levels.length > 60) this.levels.shift();
 		if (document.hidden || !this.layoutOf) return;
 		const { comp, audio } = this.app;
 		const perSecond = audio.bpm / 60;
 		for (const note of tick.notes) {
+			// What is played by hand is no layer, and white.
 			const layer = comp.layers[note.layer];
-			if (!layer) continue;
-			const color = COLORS[layer.color] || WHITE;
+			if (!layer && !this.app.performing) continue;
+			const color = COLORS[layer?.color] || WHITE;
 			const at = tick.time + note.offset / this.scope.sr;
-			if (isDrums(layer)) {
+			if (layer && isDrums(layer)) {
 				// Every drum leaves a mark on the outer circle, at its place in the bar.
 				const beat = tick.beat + (note.offset / this.scope.sr) * perSecond;
 				this.marks.push({ at, color, angle: ((beat % comp.meter) / comp.meter) * 2 * Math.PI - Math.PI / 2, size: (note.row === 0 ? 3.4 : note.row <= 2 ? 2.6 : 1.7) * (0.6 + 0.4 * note.vel) });

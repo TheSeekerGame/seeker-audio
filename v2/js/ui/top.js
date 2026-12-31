@@ -3,6 +3,7 @@
 // harmony, and form. On phones the main path becomes a dock at the bottom of the
 // screen, under the thumb.
 
+import { draggable } from './drag.js';
 import { h, iconEl, svg, ICONS, popover, closePopover, modal, toast } from './dom.js';
 import { BASES, temposFor, tempoIndex, tempoLabel, rootHz, ROOT_OCTAVES, indexRatio, ratioLabel, nearestStep, stepHz } from '../tuning.js';
 import { MOODS } from '../moods.js';
@@ -163,29 +164,24 @@ export class Top {
 		const value = h('span', { class: 'value', title: 'tempo: every tempo is a harmonic rate of the base — drag or click' });
 		const el = h('div', { class: 'stepper' }, h('button', { 'aria-label': 'slower', onclick: () => step(-1) }, iconEl('left')), value, h('button', { 'aria-label': 'faster', onclick: () => step(1) }, iconEl('right')));
 		// Drag the number up or down to scrub through tempos.
-		let startY = null;
+		let startY = 0;
 		let moved = false;
-		value.addEventListener('pointerdown', (event) => {
-			// The right button is for locks.
-			if (event.button !== 0) return;
-			startY = event.clientY;
-			moved = false;
-			value.setPointerCapture(event.pointerId);
-		});
-		value.addEventListener('pointermove', (event) => {
-			if (startY === null) return;
-			const steps = Math.trunc((startY - event.clientY) / 8);
-			if (steps) {
+		draggable(value, {
+			start: (event) => {
+				startY = event.clientY;
+				moved = false;
+			},
+			move: (event) => {
+				const steps = Math.trunc((startY - event.clientY) / 8);
+				if (!steps) return;
 				moved = true;
 				startY = event.clientY;
 				step(steps);
-			}
+			},
+			end: (event, cut) => {
+				if (!moved && !cut) this.openTempo(el);
+			},
 		});
-		value.addEventListener('pointerup', () => {
-			if (startY !== null && !moved) this.openTempo(el);
-			startY = null;
-		});
-		value.addEventListener('pointercancel', () => (startY = null));
 		el.setText = (tempo, base) => {
 			value.replaceChildren(tempoLabel(tempo, base), h('small', {}, 'bpm'));
 		};

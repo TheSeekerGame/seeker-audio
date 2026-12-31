@@ -12,7 +12,8 @@ import { encodeStored } from './share.js';
 import { saveCurrent, saveLocks, loadLocks, prefs, setPref } from './storage.js';
 import { instrumentDefaults, effectDefaults } from './instruments.js';
 import { Locks, drawSong, wantsKey, keepLocked, keepNotes, keepSound, keepEffect } from './locks.js';
-import { Trails } from './trails.js';
+import { Trails, Values } from './trails.js';
+import { readOne, writeOne, drawOne } from './roll.js';
 import { rollSound, pieceOf, setPiece, OWN_SOUND, PIECE_ROWS } from './pieces.js';
 
 const HISTORY = 120;
@@ -40,9 +41,12 @@ export class App {
 		this.locks = new Locks();
 		this.locks.restore(loadLocks(), back ? this.comp : null);
 		this.trails = new Trails();
+		this.values = new Values();
 		// Says something in passing, and shows the listening view; the interface provides both.
 		this.say = () => {};
 		this.openListening = () => {};
+		// The keys and tracks of someone performing (ui/perform.js), while they do.
+		this.performing = null;
 		this.selected = this.comp.layers.length ? 0 : -1;
 		this.view = 'pattern';
 		this.history = [];
@@ -187,6 +191,7 @@ export class App {
 		this.selected = comp.layers.length ? 0 : -1;
 		this.lastBar = -1;
 		this.flow.songChanged();
+		this.values.songChanged();
 		this.mixer.begin();
 		this.audio.swap(comp, this.mixer.mixFor(comp), play);
 		this.changed();
@@ -268,6 +273,7 @@ export class App {
 		this.snapshot();
 		this.locks.follow(item.moved);
 		this.trails.follow(item.moved);
+		this.values.follow(item.moved);
 		this.show(item.comp, true);
 	}
 
@@ -372,7 +378,7 @@ export class App {
 		const layer = this.comp.layers[index];
 		if (!layer || this.held('notes', layer, 'this pattern')) return;
 		const rng = new Rng();
-		this.change((comp) => {
+		this.tracked('notes', layer, (comp) => {
 			const before = clone(layer);
 			layer.pattern = generatePattern(comp, layer, rng);
 			fitRegister(comp, layer);
@@ -383,7 +389,7 @@ export class App {
 	newSound(index = this.selected) {
 		const layer = this.comp.layers[index];
 		if (!layer || this.held('sound', layer, 'this sound')) return;
-		this.change(() => {
+		this.tracked('sound', layer, () => {
 			const before = clone(layer);
 			layer.params = randomParams(layer.engine, new Rng(), layer.role, this.comp.style, temperOf(this.comp));
 			delete layer.pieces;
@@ -397,15 +403,17 @@ export class App {
 		if (!layer) return;
 		const [sound, notes] = ['sound', 'notes'].map((id) => !this.locks.has(id, layer.id));
 		if (!sound && !notes) this.say('this layer is locked');
-		if (sound) this.newSound(index);
-		if (notes) this.newPattern(index);
+		this.remembering('layer', layer, () => {
+			if (sound) this.newSound(index);
+			if (notes) this.newPattern(index);
+		});
 	}
 
 	newEffectSettings(index, i) {
 		const layer = this.comp.layers[index];
 		const fx = layer?.fx[i];
 		if (!fx || this.held('fx', layer, 'this effect')) return;
-		this.change(() => {
+		this.tracked('fx', layer, () => {
 			const before = clone(fx);
 			fx.params = { ...effectDefaults(fx.type), ...randomEffectParams(fx.type, new Rng()) };
 			keepEffect(fx, before, (id) => this.locks.has(id, layer.id));
@@ -414,7 +422,76 @@ export class App {
 
 	newHarmony() {
 		if (this.held('harmony', null, 'the harmony')) return;
-		this.change((c) => (c.harmony = generateHarmony(c, new Rng())));
+		this.tracked('harmony', null, (c) => (c.harmony = generateHarmony(c, new Rng())));
+	}
+
+	// --- One thing at a time -------------------------------------------------------
+
+	// A change made by a ✦, remembered as a step of the thing it changes.
+	tracked(id, layer, fn) {
+		const before = readOne(this.comp, id, layer);
+		this.change((comp) => {
+			fn(comp);
+			this.values.add(id, layer?.id ?? null, before, readOne(comp, id, layer));
+		});
+	}
+
+	// The same for something that makes its change by itself.
+	remembering(id, layer, fn) {
+		const before = readOne(this.comp, id, layer);
+		fn();
+		this.values.add(id, layer?.id ?? null, before, readOne(this.comp, id, layer));
+		this.notify();
+	}
+
+	// Another value for one thing: a knob, a tempo, the hits of one drum. Things are named
+	// as their locks are.
+	rollOne(id, layerId = null) {
+		const layer = layerId ? this.comp.layers.find((l) => l.id === layerId) : null;
+		if (layerId && !layer) return;
+		if (this.held(id, layer, 'this')) return;
+		const index = this.comp.layers.indexOf(layer);
+		const [family, row] = id.split(':');
+		if (id === 'notes') return this.newPattern(index);
+		if (id === 'sound') return this.newSound(index);
+		if (id === 'layer') return this.newLayerIdea(index);
+		if (id === 'harmony') return this.newHarmony();
+		if (family === 'piece') return this.rollPiece(index, Number(row));
+		const next = drawOne(this.comp, id, layer, new Rng());
+		if (next === undefined) return this.say('there is nothing else here');
+		const locked = this.lockedUnder(id, layer);
+		this.tracked(id, layer, (comp) => {
+			writeOne(comp, id, layer, next);
+			for (const [part, value] of locked) writeOne(comp, part, layer, value);
+		});
+	}
+
+	// What is locked inside a wider thing, to be put back after it was rolled.
+	lockedUnder(id, layer) {
+		const set = this.locks.set(layer?.id);
+		return [...set].filter((x) => x.startsWith(`${id}.`) || x.startsWith(`${id}:`) || (id === 'form' && x === 'meter')).map((x) => [x, readOne(this.comp, x, layer)]).filter(([, value]) => value !== undefined);
+	}
+
+	// Back or forward through what one thing has been.
+	stepOne(id, layerId, dir) {
+		const layer = layerId ? this.comp.layers.find((l) => l.id === layerId) : null;
+		if (layerId && !layer) return;
+		const [family, row] = id.split(':');
+		if (family === 'piece') return this.stepPiece(this.comp.layers.indexOf(layer), Number(row), dir);
+		const value = this.values.step(id, layerId, readOne(this.comp, id, layer), dir);
+		if (value !== null) this.change((comp) => writeOne(comp, id, layer, value));
+	}
+
+	placeOne(id, layerId) {
+		const layer = layerId ? this.comp.layers.find((l) => l.id === layerId) : null;
+		const [family, row] = id.split(':');
+		if (family === 'piece' && layer) {
+			const { at, of } = this.trails.place(layer, Number(row));
+			return { back: at > 0, on: at < of - 1 };
+		}
+		// Reading everything on every turn of a knob would be wasted where there is no past.
+		if (!this.values.trails.has(this.values.key(id, layerId))) return { back: false, on: false };
+		return this.values.place(id, layerId, readOne(this.comp, id, layer));
 	}
 
 	// --- Pieces of a kit ---------------------------------------------------------
@@ -532,7 +609,7 @@ export class App {
 	evolveLayer(index = this.selected) {
 		const layer = this.comp.layers[index];
 		if (!layer || this.held('notes', layer, 'this pattern')) return;
-		this.change(() => this.evolveNotes(layer));
+		this.tracked('notes', layer, () => this.evolveNotes(layer));
 	}
 
 	// A sensible layer to play live notes on: the selected one unless it is drums.

@@ -76,6 +76,11 @@ function bindKeyboard(app) {
 	document.addEventListener('keydown', (event) => {
 		if (typing(event)) return;
 		const mod = event.metaKey || event.ctrlKey;
+		// Notes picked in the grid; a knob in focus keeps its arrow keys.
+		if (!app.listening && !event.defaultPrevented && app.gridKey?.(event)) {
+			event.preventDefault();
+			return;
+		}
 		if (mod && event.code === 'KeyZ' && !app.listening) {
 			event.preventDefault();
 			event.shiftKey ? app.redo() : app.undo();
@@ -85,6 +90,11 @@ function bindKeyboard(app) {
 		if (event.code === 'Space') {
 			event.preventDefault();
 			if (!event.repeat) app.togglePlay();
+			return;
+		}
+		if (app.performing) {
+			if (event.code === 'Escape') app.stopPerforming();
+			else if (!event.repeat) app.performing.letter(event.code, true);
 			return;
 		}
 		if (app.listening) return;
@@ -102,6 +112,7 @@ function bindKeyboard(app) {
 		app.liveNote(row, key, true, index);
 	});
 	document.addEventListener('keyup', (event) => {
+		app.performing?.letter(event.code, false);
 		const note = held.get(event.code);
 		if (!note) return;
 		held.delete(event.code);

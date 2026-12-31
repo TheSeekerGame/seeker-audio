@@ -5,6 +5,7 @@
 import { Song, MAX_LAYERS, BLOCK } from './song.js';
 import { Console } from './console.js';
 import { Master } from './master.js';
+import { Stage } from './stage.js';
 import { heardRows } from '../../js/pieces.js';
 
 export { MAX_LAYERS, BLOCK };
@@ -27,6 +28,14 @@ export class Studio {
 		// While a new song waits for the old one to fade, everything said is about it.
 		if (this.next && msg.type !== 'swap' && !msg.type.endsWith('source')) {
 			this.next.push(msg);
+			return;
+		}
+		if (msg.type.startsWith('stage')) {
+			if (!this.console.stage) {
+				if (msg.type === 'stage-off') return;
+				this.console.stage = new Stage(this.sr, this.ctx);
+			}
+			this.console.stage.handle(msg, this.song);
 			return;
 		}
 		switch (msg.type) {

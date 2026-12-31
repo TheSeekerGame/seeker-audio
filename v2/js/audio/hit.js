@@ -7,6 +7,7 @@ import { PercEngine } from '../../worklet/dsp/engines/perc.js';
 import { LowEnd } from '../../worklet/dsp/lowend.js';
 import { PIECE_VOLUME } from '../pieces.js';
 import { KWeight } from './loudness.js';
+import { createEngine } from '../../worklet/dsp/engines/index.js';
 
 const SR = 48000;
 const BLOCK = 128;
@@ -62,4 +63,40 @@ export function weighPiece(params, row, piece) {
 		if (Math.abs(target - now) < 0.2) break;
 	}
 	return Math.round(trim * 100) / 100;
+}
+
+// The level a held note of the instrument under the keys (js/perform.js) comes to in the
+// mix, in K-weighted dB: a little before the melody of a song.
+const KEYS_LOUDNESS = -17.5;
+
+// The gain that brings an instrument there, and how its level tilts from low to high notes,
+// in dB for each octave. Only the first second counts: under a finger there is rarely more.
+export function weighKeys({ engine: id, params }) {
+	const levels = [110, 300, 900].map((hz) => {
+		const ctx = { palette: [1, 9, 19, 21, 3, 7], root: 2, base: 48, bpm: 90, beat: 0, playing: false, sources: new Map(), quality: 2 };
+		const engine = createEngine(id, SR, ctx);
+		engine.setParams(params);
+		engine.noteOn(hz, 0.8, 0, 1, 0);
+		const [l, r] = [new Float32Array(BLOCK), new Float32Array(BLOCK)];
+		const [kl, kr] = [new KWeight(SR), new KWeight(SR)];
+		const parts = [];
+		let sum = 0;
+		for (let b = 1; b <= SR / BLOCK; b++) {
+			l.fill(0);
+			r.fill(0);
+			engine.hallL?.fill(0);
+			engine.hallR?.fill(0);
+			engine.process(l, r, 0, BLOCK);
+			for (let i = 0; i < BLOCK; i++) sum += kl.process(l[i] + (engine.hallL?.[i] || 0) * 0.5) ** 2 + kr.process(r[i] + (engine.hallR?.[i] || 0) * 0.5) ** 2;
+			if (b % 75) continue;
+			parts.push(sum / (75 * BLOCK));
+			sum = 0;
+		}
+		// The louder half of it: what stands out, not what it swells from.
+		parts.sort((a, b) => b - a);
+		const half = parts.slice(0, Math.ceil(parts.length / 2));
+		return 10 * Math.log10(half.reduce((a, b) => a + b, 0) / half.length + 1e-9);
+	});
+	const loud = (levels[0] + levels[1]) / 2;
+	return { gain: Math.round(Math.min(24, Math.max(0.05, 10 ** ((KEYS_LOUDNESS - loud) / 20))) * 1000) / 1000, tilt: Math.round(((levels[2] - levels[0]) / Math.log2(900 / 110)) * 10) / 10 };
 }

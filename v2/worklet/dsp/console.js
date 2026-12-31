@@ -276,6 +276,8 @@ export class Console {
 		this.tide = 0;
 		// For measuring: a distant instrument's tap is all of it, not only its dry part.
 		this.tapWhole = false;
+		// What a performer does on top of the song (stage.js); most songs never have one.
+		this.stage = null;
 		this.wanted = { space: 1, echo: 1 };
 		this.sort();
 	}
@@ -289,6 +291,7 @@ export class Console {
 		this.fadeStep = 0;
 		this.env = this.gapEnv = this.snareEnv = this.holeEnv = this.duck = 0;
 		this.sinceSnare = 1e9;
+		this.stage?.clear();
 		this.sort();
 	}
 
@@ -372,6 +375,12 @@ export class Console {
 		this.duck = du < 1e-6 ? 0 : du;
 		this.holeEnv = ho < 1e-6 ? 0 : ho;
 
+		const { stage } = this;
+		if (stage) {
+			stage.begin(n);
+			stage.unduck(song, this, n);
+		}
+
 		let bedsReady = false;
 		const tide = song.ctx.playing ? this.tide : 0;
 		const seconds = tide ? (song.ctx.beat * 60) / song.ctx.bpm : 0;
@@ -384,7 +393,7 @@ export class Console {
 			const target = strip.target;
 			const lowHere = (index === song.kickLayer || index === song.subLayer) && low.active;
 			if (!layer || (!song.sounding[index] && strip.tail <= 0 && !lowHere)) {
-				now.gain = target.gain;
+				now.gain = stage ? target.gain * stage.gain(index) : target.gain;
 				if (this.taps) this.tap(index, null, null, n);
 				continue;
 			}
@@ -398,6 +407,8 @@ export class Console {
 				for (const { unit } of strip.fx) unit.process(L, R, L, R, n);
 				strip.eq.process(L, R, n);
 			}
+
+			if (stage) stage.filter(index, L, R, layer.engine, n);
 
 			// Beds wait until everything in front of them is known.
 			if (mix.bed && !bedsReady) {
@@ -419,17 +430,19 @@ export class Console {
 			let ec = now.echo;
 			// Faders glide over about 25 ms.
 			const glide = Math.min(1, (n / this.sr) * 40);
-			const dg = (target.gain * (tide ? tideAt(strip.role, seconds, song.ctx.base, tide) : 1) - g) * glide * step;
+			const held = stage ? stage.gain(index) : 1;
+			const dg = (target.gain * (tide ? tideAt(strip.role, seconds, song.ctx.base, tide) : 1) * held - g) * glide * step;
 			const dl = (target.l - pl) * glide * step;
 			const dr = (target.r - pr) * glide * step;
-			const ds = (target.space - sp) * glide * step;
-			const de = (target.echo - ec) * glide * step;
+			const ds = (target.space + (stage ? stage.send(index, 'space') : 0) - sp) * glide * step;
+			const de = (target.echo + (stage ? stage.send(index, 'echo') : 0) - ec) * glide * step;
 			const carve = strip.role === 'drums' ? 0 : strip.carve;
 			const bySnare = carve * mix.snare;
 			const bed = mix.bed * 1.7;
 			const width = mix.width;
-			const kickLow = index === song.kickLayer ? low.kick : null;
-			const subLow = index === song.subLayer ? low.sub : null;
+			let kickLow = index === song.kickLayer ? low.kick : null;
+			let subLow = index === song.subLayer ? low.sub : null;
+			if (stage && (kickLow || subLow)) [kickLow, subLow] = stage.lows(index, kickLow, subLow, n);
 			const lowGain = strip.lowGain;
 			const isDrums = strip.role === 'drums';
 			// The bass's own upper layer is locked to the sub already.
@@ -516,10 +529,13 @@ export class Console {
 			if (this.taps) this.tap(index, whole ? hallL : L, whole ? hallR : R, n);
 		}
 
+		stage?.play(outL, outR, spaceL, spaceR, echoIn, cut, n);
 		if (this.dry) return;
 		// The key for the wet signals: the dry mix without its lowest octave.
 		const key = front;
-		for (let i = 0; i < n; i++) key[i] = (outL[i] + outR[i]) * 0.5 - (low.kick[i] + low.sub[i]) * 0.35;
+		const kickHere = stage ? stage.kickHeard : 1;
+		const subHere = stage ? stage.subHeard : 1;
+		for (let i = 0; i < n; i++) key[i] = (outL[i] + outR[i]) * 0.5 - (low.kick[i] * kickHere + low.sub[i] * subHere) * 0.35;
 		const { returns, wanted } = this;
 		const glide = Math.min(1, (n / this.sr) * 8);
 		returns.space += (wanted.space - returns.space) * glide;

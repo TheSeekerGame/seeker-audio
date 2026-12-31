@@ -22,6 +22,7 @@ export class AudioEngine {
 		this.position = { beat: 0, time: 0, playing: false };
 		this.playing = false;
 		this.showing = false;
+		this.staged = {};
 		// Tables and grain sources the worklet holds or is about to: id → promise.
 		this.sources = new Map();
 	}
@@ -84,6 +85,7 @@ export class AudioEngine {
 		node.onprocessorerror = () => this.recover();
 		node.connect(this.ctx.destination);
 		if (this.showing) node.port.postMessage({ type: 'show', on: true });
+		for (const msg of Object.values(this.staged)) node.port.postMessage(msg);
 		return node;
 	}
 
@@ -184,6 +186,14 @@ export class AudioEngine {
 
 	noteOff(index, key) {
 		this.post({ type: 'live', index, key, on: false });
+	}
+
+	// What a performer does (js/perform.js). What lasts longer than a touch is kept, in case
+	// the sound has to be started again or has not started yet.
+	stage(msg) {
+		if (msg.type === 'stage-off') this.staged = {};
+		else if (msg.type === 'stage-keys' || msg.type === 'stage-gains') this.staged[msg.type] = msg;
+		this.post(msg);
 	}
 
 	record(on) {

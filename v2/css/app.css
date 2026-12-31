@@ -962,6 +962,42 @@ a.menu-item {
 	touch-action: none;
 }
 
+.grid-wrap canvas.select {
+	cursor: crosshair;
+}
+
+/* Under the grid: a hint, or what to do with the notes that are picked. */
+.pick-bar {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 42px;
+	padding: 0 14px 12px;
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.pick-bar .what {
+	margin-right: 6px;
+}
+
+@media (hover: none) {
+	.pick-bar .mouse {
+		display: none;
+	}
+}
+
+.seg.modes button {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+.seg.modes svg {
+	width: 12px;
+	height: 12px;
+}
+
 .grid-wrap .playhead {
 	position: absolute;
 	top: 0;
@@ -982,7 +1018,8 @@ a.menu-item {
 	padding: 0 14px 12px;
 }
 
-.hint kbd {
+.hint kbd,
+.pick-bar kbd {
 	border: 1px solid var(--line-2);
 	border-radius: 4px;
 	padding: 0 4px;
@@ -2095,6 +2132,155 @@ a.menu-item {
 	pointer-events: none;
 }
 
+/* ---------- rolling one thing at a time ---------- */
+
+.roll-btn {
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	color: var(--muted);
+	font-size: 12px;
+	transition: color 0.12s, background 0.12s, opacity 0.15s;
+}
+
+.roll-btn svg {
+	width: 13px;
+	height: 13px;
+}
+
+.roll-btn:hover {
+	background: var(--line-2);
+	color: var(--white);
+}
+
+.roll-btn[disabled] {
+	pointer-events: none;
+	opacity: 0.25;
+}
+
+/* At a knob's corners: ✦ while it is pointed at, back while there is a way back. */
+.knob .roll-btn {
+	position: absolute;
+	top: -7px;
+	z-index: 1;
+	cursor: pointer;
+}
+
+.knob .roll-btn.roll {
+	right: -2px;
+}
+
+.knob .roll-btn.back {
+	left: -2px;
+}
+
+.knob .roll-btn,
+.choice .roll-btn {
+	opacity: 0;
+}
+
+.knob:hover .roll-btn:not([disabled]),
+.choice:hover .roll-btn:not([disabled]),
+.knob .roll-btn.back:not([disabled]),
+.choice .roll-btn.back:not([disabled]) {
+	opacity: 1;
+}
+
+.choice > .label:has(.roll-btn) {
+	display: flex;
+	align-items: center;
+	min-height: 22px;
+}
+
+.choice .roll-btn.back {
+	margin-left: 6px;
+}
+
+@media (hover: none) {
+	.knob .roll-btn:not([disabled]),
+	.choice .roll-btn:not([disabled]) {
+		opacity: 0.75;
+	}
+
+	.knob .roll-btn::after,
+	.choice .roll-btn::after {
+		content: '';
+		position: absolute;
+		inset: -6px;
+	}
+
+	.choice .roll-btn {
+		position: relative;
+	}
+}
+
+.btn.step {
+	flex: none;
+}
+
+@media (max-width: 640px) {
+	.section-head:has(.btn) .about {
+		display: none;
+	}
+}
+
+.btn.step[disabled] {
+	opacity: 0.3;
+	pointer-events: none;
+}
+
+.popover.roll-menu {
+	min-width: 0;
+	padding: 6px;
+}
+
+.roll-line {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: 34px;
+	padding: 0 4px 0 10px;
+}
+
+.roll-line .name {
+	flex: 1;
+	min-width: 84px;
+	padding-right: 14px;
+	white-space: nowrap;
+}
+
+.roll-line .roll-btn {
+	width: 30px;
+	height: 30px;
+	color: var(--text-2);
+}
+
+.roll-line .roll {
+	color: var(--white);
+	font-size: 15px;
+}
+
+.roll-line .lock {
+	margin-left: 4px;
+}
+
+.roll-line.held .lock {
+	color: var(--white);
+}
+
+@media (hover: none) {
+	.roll-line {
+		height: 46px;
+	}
+
+	.roll-line .roll-btn {
+		width: 42px;
+		height: 42px;
+	}
+}
+
 /* ---------- listening view: what a shared link opens ---------- */
 
 .is-listening {
@@ -2436,6 +2622,29 @@ a.menu-item {
 	color: var(--inverse);
 }
 
+.doors {
+	display: flex;
+	gap: 10px;
+}
+
+.listen .perform {
+	height: 42px;
+	padding: 0 20px;
+	gap: 9px;
+	color: var(--text-2);
+	font-size: 13px;
+}
+
+.listen .perform:hover {
+	color: var(--white);
+	border-color: var(--text-2);
+}
+
+.listen .perform svg {
+	width: 14px;
+	height: 14px;
+}
+
 /* Now and then it blinks: this song can be changed. */
 .listen .edit.nudge {
 	animation: nudge 1.6s ease-in-out 3;
@@ -2506,6 +2715,16 @@ a.menu-item {
 }
 
 @media (max-width: 640px) {
+	.listen .doors {
+		width: 100%;
+	}
+
+	.listen .perform {
+		flex: 1;
+		height: 48px;
+		padding: 0 12px;
+	}
+
 	.listen h1 {
 		font-size: 18px;
 	}
@@ -2519,8 +2738,9 @@ a.menu-item {
 	}
 
 	.listen .edit {
-		width: 100%;
+		flex: 1.3;
 		height: 48px;
+		padding: 0 12px;
 	}
 }
 
@@ -2574,5 +2794,462 @@ a.menu-item {
 	.listen .edit {
 		width: auto;
 		height: 38px;
+	}
+
+	.listen .perform {
+		height: 38px;
+	}
+}
+
+/* ---------- performing ---------- */
+
+.listen .dock {
+	display: none;
+	align-items: center;
+	gap: 8px;
+}
+
+.listen.performing {
+	--web: min(100dvh - 262px, 100vw - 880px);
+	touch-action: manipulation;
+	column-gap: clamp(16px, 2.4vw, 40px);
+}
+
+.listen.performing .side,
+.listen.performing .doors {
+	display: none;
+}
+
+.listen.performing .dock {
+	display: flex;
+}
+
+.dock .btn {
+	height: 42px;
+	font-size: 13px;
+}
+
+.dock .btn.icon {
+	width: 42px;
+}
+
+.dock .btn.icon svg {
+	width: 16px;
+	height: 16px;
+}
+
+.dock .done {
+	padding: 0 22px;
+	border-color: var(--line-3);
+	color: var(--text);
+}
+
+/* The web has a play of its own; a wide window shows everything at once. */
+.dock .btn.icon,
+.dock .tabs {
+	display: none;
+}
+
+.perform-keys,
+.perform-tracks {
+	min-width: 0;
+	min-height: 0;
+	align-self: center;
+	animation: fade 0.4s both;
+}
+
+.perform-keys {
+	grid-area: left;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.pads {
+	display: grid;
+	grid-template-columns: repeat(6, 1fr);
+	grid-template-rows: repeat(4, 1fr);
+	width: 100%;
+	aspect-ratio: 6 / 4;
+	/* The gaps are inside the keys, so that there is no place between them. */
+	touch-action: none;
+	cursor: pointer;
+}
+
+.pad {
+	position: relative;
+	margin: 3px;
+	border: 1px solid var(--line-2);
+	border-radius: 12px;
+	background: #0a0a0c;
+	pointer-events: none;
+	transition: background 0.35s, border-color 0.35s, box-shadow 0.35s;
+}
+
+.pad.first {
+	background: #141418;
+	border-color: var(--line-3);
+}
+
+.pad.down {
+	background: #d9e0ea;
+	border-color: #fff;
+	box-shadow: 0 0 26px #b9c8dc55;
+	transition: none;
+}
+
+.pad b,
+.pad small {
+	position: absolute;
+	color: var(--muted);
+	font-size: 10px;
+	font-weight: 400;
+	line-height: 1;
+}
+
+.pad b {
+	left: 9px;
+	top: 9px;
+	color: var(--faint);
+}
+
+.pad small {
+	right: 9px;
+	bottom: 9px;
+}
+
+.pad.down b,
+.pad.down small {
+	color: #333;
+}
+
+.perform-keys .under {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0 3px;
+}
+
+.perform-keys .under .name {
+	min-width: 74px;
+	text-align: center;
+	color: var(--text-2);
+}
+
+.perform-keys .under .btn {
+	flex: none;
+}
+
+.perform-keys .under .btn[disabled] {
+	opacity: 0.3;
+	pointer-events: none;
+}
+
+.perform-keys .level {
+	flex: 1;
+	min-width: 40px;
+	margin-left: 10px;
+}
+
+.perform-tracks {
+	grid-area: right;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	max-height: 100%;
+}
+
+.track {
+	display: grid;
+	grid-template-columns: 84px minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+	gap: 6px;
+	flex: 0 1 54px;
+	min-height: 40px;
+}
+
+.track.heads {
+	flex: none;
+	min-height: 0;
+	color: var(--muted);
+	font-size: 10.5px;
+	text-align: center;
+}
+
+.track .who {
+	position: relative;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	align-content: space-between;
+	gap: 3px;
+	padding-left: 10px;
+	min-width: 0;
+}
+
+.track .who .name {
+	grid-column: 1 / -1;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	color: var(--text-2);
+	font-size: 11.5px;
+	line-height: 1.3;
+}
+
+.track.all .who {
+	align-content: center;
+}
+
+.track.all .who .name {
+	color: var(--text);
+}
+
+.track .meter {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 3px;
+	height: auto;
+	border-radius: 3px;
+	background: var(--color);
+	transform: scaleY(0);
+	transform-origin: bottom;
+}
+
+.track .who::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 3px;
+	border-radius: 3px;
+	background: var(--color);
+	opacity: 0.22;
+}
+
+.track .toggle {
+	width: 100%;
+	height: auto;
+	min-height: 26px;
+}
+
+.track.silent .name,
+.track.silent .hold {
+	opacity: 0.4;
+}
+
+.hold {
+	--at: 0;
+	position: relative;
+	border: 1px solid var(--line-2);
+	border-radius: 10px;
+	background: #08080a;
+	overflow: hidden;
+	touch-action: none;
+	cursor: grab;
+	transition: border-color 0.2s;
+}
+
+.hold:hover {
+	border-color: var(--line-3);
+}
+
+.hold.held {
+	border-color: var(--text-2);
+	cursor: grabbing;
+}
+
+/* From the left as far as it is held. */
+.hold i {
+	position: absolute;
+	inset: 0;
+	background: var(--color);
+	opacity: 0.6;
+	transform: scaleX(var(--at));
+	transform-origin: left;
+	transition: transform 0.16s var(--ease);
+}
+
+.hold.held i {
+	transition: none;
+}
+
+/* From the middle to either side, where a line marks the rest. */
+.hold.both i {
+	left: 50%;
+}
+
+.hold.both::after {
+	content: '';
+	position: absolute;
+	left: calc(50% + var(--at) * (50% - 8px));
+	top: 0;
+	bottom: 0;
+	width: 13px;
+	margin-left: -6.5px;
+	border-radius: 7px;
+	background: #26262c;
+	border: 1px solid var(--line-3);
+	transition: left 0.16s var(--ease);
+}
+
+.hold.both.held::after {
+	background: var(--white);
+	transition: none;
+}
+
+@media (hover: none) {
+	.pad b {
+		display: none;
+	}
+}
+
+/* Upright and narrow: the keys under the web, or the tracks in place of both. */
+@media (max-width: 980px), (max-aspect-ratio: 1/1) {
+	.listen.performing {
+		--web: min(100vw - 32px, 100dvh - 190px - min(100vw - 32px, 560px) * 0.667);
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding-top: 12px;
+	}
+
+	.listen.performing header,
+	.listen.performing footer > :not(.dock),
+	.listen.performing[data-part='keys'] .perform-tracks,
+	.listen.performing[data-part='tracks'] .perform-keys,
+	.listen.performing[data-part='tracks'] .web {
+		display: none;
+	}
+
+	.listen.performing .web {
+		margin: auto;
+		flex: none;
+	}
+
+	.listen.performing footer {
+		order: 5;
+	}
+
+	.perform-keys,
+	.perform-tracks {
+		align-self: center;
+		width: min(100%, 560px);
+	}
+
+	.perform-keys {
+		flex: none;
+	}
+
+	.perform-tracks {
+		flex: 1;
+		width: min(100%, 620px);
+		justify-content: center;
+	}
+
+	.track {
+		flex-basis: 62px;
+	}
+
+	.listen.performing .dock {
+		width: 100%;
+		justify-content: center;
+	}
+
+	.dock .btn.icon {
+		display: inline-flex;
+	}
+
+	.dock .tabs {
+		display: inline-flex;
+		flex: 1;
+		max-width: 300px;
+	}
+
+	.dock .tabs button {
+		flex: 1;
+		height: 38px;
+		font-size: 13px;
+	}
+
+	.dock .btn {
+		height: 44px;
+	}
+
+	.dock .btn.icon {
+		width: 44px;
+	}
+}
+
+/* A phone on its side: keys left, tracks right, and no web. */
+@media (max-height: 560px) and (min-aspect-ratio: 1/1) {
+	.listen.performing {
+		display: grid;
+		grid-template-columns: min(52vw, (100dvh - 74px) * 1.5) minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr) auto;
+		grid-template-areas: 'left right' 'left foot';
+		gap: 8px 20px;
+		padding: 10px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
+	}
+
+	.listen.performing[data-part] .web,
+	.listen.performing header,
+	.listen.performing footer > :not(.dock),
+	.listen.performing .dock .tabs {
+		display: none;
+	}
+
+	.listen.performing[data-part] .perform-keys,
+	.listen.performing[data-part] .perform-tracks {
+		display: flex;
+		width: 100%;
+		max-width: none;
+		max-height: 100%;
+	}
+
+	.perform-keys {
+		gap: 6px;
+	}
+
+	.perform-tracks {
+		gap: 4px;
+		align-self: stretch;
+	}
+
+	.track {
+		flex: 1 1 0;
+		max-height: 44px;
+		min-height: 0;
+		grid-template-columns: 132px minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+	}
+
+	.track .who {
+		grid-template-columns: 1fr 26px 26px;
+		align-content: stretch;
+		align-items: center;
+	}
+
+	.track .who .name {
+		grid-column: auto;
+	}
+
+	.track .toggle {
+		min-height: 0;
+		height: 100%;
+		max-height: 26px;
+	}
+
+	.dock .btn,
+	.dock .btn.icon {
+		height: 34px;
+	}
+
+	.listen.performing footer {
+		align-items: flex-end;
+	}
+
+	.listen.performing .dock {
+		width: auto;
 	}
 }

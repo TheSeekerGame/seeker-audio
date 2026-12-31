@@ -2,6 +2,7 @@
 // the arrow keys; double-click resets. The label shows the value while in use.
 
 import { h, formatValue } from './dom.js';
+import { draggable, under } from './drag.js';
 import { toNorm, fromNorm } from '../instruments.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -94,34 +95,28 @@ export class Knob {
 		const el = this.el;
 		let startY = 0;
 		let startNorm = 0;
-		let dragging = false;
-		el.addEventListener('pointerdown', (event) => {
-			if (event.button !== 0) return;
-			event.preventDefault();
-			el.setPointerCapture(event.pointerId);
-			el.focus({ preventScroll: true });
-			dragging = true;
-			startY = event.clientY;
-			startNorm = toNorm(this.param, this.value);
-			this.show(true);
+		const drag = draggable(el, {
+			start: (event) => {
+				event.preventDefault();
+				el.focus({ preventScroll: true });
+				startY = event.clientY;
+				startNorm = toNorm(this.param, this.value);
+				this.show(true);
+			},
+			move: (event) => {
+				const range = event.shiftKey ? 900 : 180;
+				// Past either end nothing piles up: turning back takes hold at once.
+				startNorm = Math.min(1, Math.max(0, startNorm + (startY - event.clientY) / range));
+				startY = event.clientY;
+				this.set(startNorm, false);
+			},
+			end: () => {
+				this.show(false);
+				this.onCommit?.(this.value);
+			},
 		});
-		el.addEventListener('pointermove', (event) => {
-			if (!dragging) return;
-			const range = event.shiftKey ? 900 : 180;
-			startNorm += (startY - event.clientY) / range;
-			startY = event.clientY;
-			this.set(startNorm, false);
-		});
-		const end = () => {
-			if (!dragging) return;
-			dragging = false;
-			this.show(false);
-			this.onCommit?.(this.value);
-		};
-		el.addEventListener('pointerup', end);
-		el.addEventListener('pointercancel', end);
 		el.addEventListener('pointerenter', () => this.show(true));
-		el.addEventListener('pointerleave', () => !dragging && this.show(false));
+		el.addEventListener('pointerleave', () => !drag.held && this.show(false));
 		el.addEventListener('dblclick', () => {
 			this.value = undefined;
 			this.set(toNorm(this.param, this.param.default), true);
@@ -130,6 +125,7 @@ export class Knob {
 			'wheel',
 			(event) => {
 				event.preventDefault();
+				if (!under(el, event)) return;
 				const step = this.param.step ? (this.param.step / (this.param.max - this.param.min)) * Math.sign(-event.deltaY) : -event.deltaY * 0.0015;
 				this.set(toNorm(this.param, this.value) + step, false);
 				clearTimeout(this.wheelTimer);

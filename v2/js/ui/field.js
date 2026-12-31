@@ -125,6 +125,7 @@ export class Field {
 			this.held.delete(event.pointerId);
 		};
 		canvas.addEventListener('pointerdown', (event) => {
+			if (event.button !== 0) return;
 			canvas.setPointerCapture(event.pointerId);
 			const [x, y] = point(event);
 			press(event, this.nodeAt(x, y));
@@ -132,6 +133,7 @@ export class Field {
 		canvas.addEventListener('pointermove', (event) => {
 			const [x, y] = point(event);
 			const node = this.nodeAt(x, y);
+			if (event.pointerType === 'mouse' && !(event.buttons & 1)) release(event);
 			if (node !== this.hover) this.wake();
 			this.hover = node;
 			if (this.held.has(event.pointerId) && node) press(event, node);

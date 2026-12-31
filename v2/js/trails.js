@@ -62,3 +62,73 @@ export class Trails {
 		}
 	}
 }
+
+// The same for everything else that can be rolled by itself (roll.js): each has a trail of
+// the values it has had, as text. A new one goes right behind the one it replaces, so one
+// step back is always what was there a moment ago.
+const MOST = 60;
+
+export class Values {
+	constructor() {
+		this.trails = new Map();
+	}
+
+	key(id, layer) {
+		return `${layer ?? ''}/${id}`;
+	}
+
+	// The trail, standing on what is there now. A value set by hand since the last roll is
+	// kept as a step of its own.
+	stand(id, layer, now) {
+		const key = this.key(id, layer);
+		let trail = this.trails.get(key);
+		if (!trail) {
+			if (this.trails.size > 600) this.trails.delete(this.trails.keys().next().value);
+			this.trails.set(key, (trail = { list: [now], at: 0 }));
+		} else if (trail.list[trail.at] !== now) {
+			const known = trail.list.lastIndexOf(now);
+			if (known >= 0) trail.at = known;
+			else trail.list.splice(++trail.at, 0, now);
+		}
+		return trail;
+	}
+
+	add(id, layer, before, after) {
+		if (before === after) return;
+		const trail = this.stand(id, layer, before);
+		trail.list.splice(++trail.at, 0, after);
+		if (trail.list.length <= MOST) return;
+		if (trail.at > MOST / 2) {
+			trail.list.shift();
+			trail.at--;
+		} else trail.list.pop();
+	}
+
+	step(id, layer, now, dir) {
+		if (!this.trails.has(this.key(id, layer))) return null;
+		const trail = this.stand(id, layer, now);
+		const at = trail.at + dir;
+		if (at < 0 || at >= trail.list.length) return null;
+		trail.at = at;
+		return trail.list[at];
+	}
+
+	// Whether there is a step back and one on, without taking any.
+	place(id, layer, now) {
+		const trail = this.trails.get(this.key(id, layer));
+		if (!trail) return { back: false, on: false };
+		const at = trail.list[trail.at] === now ? trail.at : trail.list.lastIndexOf(now);
+		return at < 0 ? { back: true, on: trail.at < trail.list.length - 1 } : { back: at > 0, on: at < trail.list.length - 1 };
+	}
+
+	// Another song: its tempo has no past yet. Locked layers bring theirs along.
+	songChanged() {
+		for (const key of [...this.trails.keys()]) if (key.startsWith('/')) this.trails.delete(key);
+	}
+
+	follow(moved) {
+		for (const [from, to] of moved) {
+			for (const [key, trail] of [...this.trails]) if (key.startsWith(`${from}/`)) this.trails.set(to + key.slice(from.length), { list: trail.list.slice(), at: trail.at });
+		}
+	}
+}

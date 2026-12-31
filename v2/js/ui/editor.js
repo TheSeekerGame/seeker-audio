@@ -12,7 +12,7 @@ import { LAYER_COLORS, ROLES, MAX_FX, MAX_STEPS, SPACES, isDrums, newEffect } fr
 import { STEP_RATES, ECHO_TIMES } from '../tuning.js';
 import { releaseHold } from '../pieces.js';
 
-const RATE_LABELS = { 0.125: '⅛', 0.25: '¼', 0.5: '½', 1: '1', 2: '2', 3: '3', 4: '4', 6: '6', 8: '8' };
+const RATE_LABELS = { 0.125: '⅛', 0.25: '¼', 0.5: '½', 1: '1', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 12: '12' };
 
 const MIX_PARAMS = [
 	{ id: 'volume', label: 'volume', min: 0, max: 1, default: 0.75 },
@@ -27,7 +27,7 @@ function seg(options, value, onPick, label = (o) => o) {
 	// Long lists (the bass models) wrap onto more lines.
 	const el = h('div', { class: options.length > 6 ? 'seg wrap' : 'seg', role: 'radiogroup' });
 	const buttons = options.map((option) =>
-		h('button', { class: option === value ? 'on' : '', role: 'radio', 'aria-checked': String(option === value), onclick: () => onPick(option) }, label(option)),
+		h('button', { class: option === value ? 'on' : '', role: 'radio', 'aria-checked': String(option === value), onclick: () => onPick(option) }, ...[label(option)].flat()),
 	);
 	el.append(...buttons);
 	el.refresh = (v) => buttons.forEach((b, i) => {
@@ -48,6 +48,7 @@ export class Editor {
 	constructor(app) {
 		this.app = app;
 		this.grid = new Grid(app);
+		app.gridKey = (event) => app.view === 'pattern' && this.grid.press(event);
 		this.head = h('div', { class: 'editor-head' });
 		this.body = h('div', { class: 'editor-body' });
 		this.el = h('div', { class: 'panel editor' }, this.head, this.body);
@@ -118,6 +119,22 @@ export class Editor {
 		);
 	}
 
+	// Back and on through what a ✦ beside them has made.
+	steps(id, layer) {
+		const app = this.app;
+		const make = (dir, title) => h('button', { class: 'btn small icon step', title, 'aria-label': title, onclick: () => app.stepOne(id, layer.id, dir) }, iconEl(dir < 0 ? 'left' : 'right'));
+		const back = make(-1, 'the one before');
+		const on = make(1, 'the one after');
+		const refresh = () => {
+			const place = app.placeOne(id, layer.id);
+			back.disabled = !place.back;
+			on.disabled = !place.on;
+		};
+		refresh();
+		this.bind(refresh);
+		return [back, on];
+	}
+
 	// --- Pattern ---------------------------------------------------------------
 
 	renderPattern(layer) {
@@ -160,18 +177,23 @@ export class Editor {
 			length.setText(String(l.pattern.length));
 			octave.setText(octaveText(l.octave));
 		});
+		const modes = seg(['draw', 'select'], this.grid.mode, (mode) => this.grid.setMode(mode), (mode) => [iconEl(mode), mode]);
+		modes.classList.add('modes');
+		this.bind(() => modes.refresh(this.grid.mode));
 		const tools = h(
 			'div',
 			{ class: 'group' },
-			h('button', { class: 'btn small', title: 'rotate left', 'aria-label': 'rotate left', onclick: () => mutate((l) => rotate(l, -1)) }, iconEl('left')),
-			h('button', { class: 'btn small', title: 'rotate right', 'aria-label': 'rotate right', onclick: () => mutate((l) => rotate(l, 1)) }, iconEl('right')),
+			h('button', { class: 'btn small', title: 'move all notes a step earlier', 'aria-label': 'earlier', onclick: () => mutate((l) => rotate(l, -1)) }, iconEl('earlier')),
+			h('button', { class: 'btn small', title: 'move all notes a step later', 'aria-label': 'later', onclick: () => mutate((l) => rotate(l, 1)) }, iconEl('later')),
 			h('button', { class: 'btn small', title: 'clear', onclick: () => mutate((l) => (l.pattern.notes = [])) }, 'clear'),
 			h('button', { class: 'btn small', title: 'change a note or two', onclick: () => app.evolveLayer() }, iconEl('evolve'), 'vary'),
 			lock(h('button', { class: 'btn small primary', title: 'new pattern', onclick: () => app.newPattern() }, '✦ new pattern'), 'notes'),
+			...this.steps('notes', layer),
 		);
 		const toolbar = h(
 			'div',
 			{ class: 'toolbar' },
+			modes,
 			h('span', { class: 'label' }, 'steps/beat'),
 			rates,
 			h('span', { class: 'label' }, 'length'),
@@ -182,18 +204,8 @@ export class Editor {
 			h('span', { class: 'spacer' }),
 			tools,
 		);
-		const hint = h(
-			'div',
-			{ class: 'hint' },
-			'click to add · drag to lengthen · click a note to remove · ',
-			h('kbd', {}, 'shift'),
-			' louder/softer · ',
-			h('kbd', {}, 'alt'),
-			' sometimes',
-			drums ? '' : ' · scroll to move up or down · click a ratio to hear it',
-			layer.engine === 'drums' ? ' · a name opens that piece' : '',
-		);
-		this.body.replaceChildren(toolbar, this.grid.el, hint);
+		this.grid.showBar();
+		this.body.replaceChildren(toolbar, this.grid.el, this.grid.bar);
 		requestAnimationFrame(() => this.grid.draw(true));
 	}
 
@@ -239,6 +251,7 @@ export class Editor {
 				h('span', { class: 'about' }, def.about),
 				h('span', { class: 'spacer' }),
 				lock(h('button', { class: 'btn small primary', onclick: () => app.newSound() }, '✦ new sound'), 'sound'),
+				...this.steps('sound', layer),
 			),
 			knobs,
 		);

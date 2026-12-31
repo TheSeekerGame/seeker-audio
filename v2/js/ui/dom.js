@@ -45,6 +45,8 @@ export const ICONS = {
 	minus: icon('<path d="M5 12h14"/>'),
 	left: icon('<path d="m15 6-6 6 6 6"/>'),
 	right: icon('<path d="m9 6 6 6-6 6"/>'),
+	earlier: icon('<path d="M20 12H9"/><path d="m13 7-5 5 5 5"/><path d="M4 5v14"/>'),
+	later: icon('<path d="M4 12h11"/><path d="m11 7 5 5-5 5"/><path d="M20 5v14"/>'),
 	up: icon('<path d="m6 15 6-6 6 6"/>'),
 	down: icon('<path d="m6 9 6 6 6-6"/>'),
 	caret: icon('<path d="m6 9 6 6 6-6"/>'),
@@ -61,6 +63,9 @@ export const ICONS = {
 	clear: icon('<path d="M5 19h14"/><path d="m8 15 8-8M8 7l8 8" opacity=".7"/>'),
 	expand: icon('<path d="M14.5 4H20v5.500M20 4l-6 6M9.500 20H4v-5.500M4 20l6-6"/>'),
 	tune: icon('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="3.5" r="1.4" fill="currentColor"/><circle cx="19.4" cy="16" r="1.4" fill="currentColor"/><circle cx="6.5" cy="18.5" r="1.4" fill="currentColor"/>'),
+	draw: icon('<path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/><path d="m13.500 7 3.500 3.500"/>'),
+	select: icon('<rect x="4.500" y="4.500" width="15" height="15" rx="1.500" stroke-dasharray="3 3.200"/>'),
+	keys20: icon('<rect x="4" y="4" width="6.500" height="6.500" rx="1.400"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.400"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.400"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.400" fill="currentColor"/>'),
 	help: icon('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/>'),
 };
 

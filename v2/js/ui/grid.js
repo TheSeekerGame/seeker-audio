@@ -1,15 +1,20 @@
 // The pattern grid. Columns are steps, rows are palette pitches (labeled with
-// their ratio) or drum voices. Click to add a note and drag to lengthen it;
-// click a note to remove it. Shift-click changes loudness, Alt-click changes
-// how often it plays. A drum kit has the controls of its pieces (pieces.js) in place
-// of the labels.
+// their ratio) or drum voices. There are two ways to use it:
+//   draw    Click to add a note and drag to lengthen it; click a note to remove it.
+//           Shift-click changes loudness, Alt-click changes how often it plays.
+//   select  Drag over notes to pick them, then drag any of them to move them all. What
+//           else can be done with them is in the bar under the grid.
+// A drum kit has the controls of its pieces (pieces.js) in place of the labels.
 
-import { h } from './dom.js';
+import { h, iconEl } from './dom.js';
+import { draggable, under } from './drag.js';
+import { keyOf, moveNotes, removeNotes, repeatNotes, rollNotes, reach } from '../notes.js';
 import { indexRatio, ratioLabel, splitIndex, indexFrequency } from '../tuning.js';
 import { LAYER_COLORS, isDrums } from '../state.js';
 import { DRUM_ROWS, rowNames } from '../instruments.js';
 import { rack } from './pieces.js';
 import { lockable } from './lock.js';
+import { Rng } from '../rng.js';
 
 const GUTTER = 70;
 // With room for them, the pieces' buttons stand beside their names.
@@ -29,6 +34,13 @@ export class Grid {
 		this.key = '';
 		this.rack = null;
 		this.drag = null;
+		this.mode = 'draw';
+		// Where the picked notes start, the box being drawn around some, and what was
+		// picked at each of the last states of the pattern, so undo brings that back too.
+		this.picked = new Set();
+		this.box = null;
+		this.known = new Map();
+		this.bar = h('div', { class: 'pick-bar' });
 		this.bind();
 		new ResizeObserver(() => this.draw(true)).observe(this.el);
 		this.frame = this.frame.bind(this);
@@ -86,9 +98,10 @@ export class Grid {
 		const layer = this.layer;
 		if (!layer || !this.el.isConnected) return;
 		this.drawRack(layer);
+		this.follow(layer);
 		const rect = this.el.getBoundingClientRect();
 		const comp = this.app.comp;
-		const key = JSON.stringify([layer.id, layer.pattern, layer.octave, layer.color, comp.palette, comp.root, comp.base, comp.meter, this.views.get(layer.id), rect.width, rect.height, layer.engine, layer.params.style, layer.params.kit]);
+		const key = JSON.stringify([layer.id, layer.pattern, layer.octave, layer.color, comp.palette, comp.root, comp.base, comp.meter, this.views.get(layer.id), rect.width, rect.height, layer.engine, layer.params.style, layer.params.kit, this.mode, [...this.picked], this.box]);
 		if (!force && key === this.key) return;
 		this.key = key;
 		const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -153,8 +166,12 @@ export class Grid {
 			if (label) g2.fillText(label, gutter - 10, y + g.rowH / 2);
 		}
 
-		// Notes.
-		for (const [step, row, len, vel, chance] of pattern.notes) {
+		// Notes. While some are picked the others step back.
+		const some = this.picked.size > 0;
+		for (const note of pattern.notes) {
+			const [step, row, len, vel, chance] = note;
+			const picked = some && this.picked.has(keyOf(note));
+			const shade = some && !picked ? 0.45 : 1;
 			if (row < g.low || row >= g.low + g.rows) continue;
 			const x = gutter + step * g.colW + 1.5;
 			const y = this.rowToY(g, row) + 2;
@@ -165,18 +182,37 @@ export class Grid {
 				g2.fillStyle = '#000';
 				roundRect(g2, x - 2, y, w + 4, hgt, Math.min(5, hgt / 2));
 			}
-			g2.globalAlpha = 0.35 + vel * 0.65;
+			g2.globalAlpha = (0.35 + vel * 0.65) * shade;
 			g2.fillStyle = color;
 			roundRect(g2, x, y, w, hgt, Math.min(5, hgt / 2));
 			if (chance < 1) {
 				g2.globalAlpha = 1;
 				g2.fillStyle = '#000';
 				roundRect(g2, x + 2, y + 2, w - 4, hgt - 4, Math.min(3, hgt / 2));
-				g2.globalAlpha = 0.25 + chance * 0.5;
+				g2.globalAlpha = (0.25 + chance * 0.5) * shade;
 				g2.fillStyle = color;
 				roundRect(g2, x + 2, y + 2, (w - 4) * chance, hgt - 4, Math.min(3, hgt / 2));
 			}
 			g2.globalAlpha = 1;
+			if (picked) {
+				g2.strokeStyle = '#fff';
+				g2.lineWidth = 1.5;
+				g2.beginPath();
+				g2.roundRect ? g2.roundRect(x, y, w, hgt, Math.min(5, hgt / 2)) : g2.rect(x, y, w, hgt);
+				g2.stroke();
+			}
+		}
+		if (this.box) {
+			const { s0, r0, s1, r1 } = this.box;
+			const toX = (s) => gutter + Math.max(0, Math.min(pattern.length, s)) * g.colW;
+			const toY = (r) => Math.max(HEADER, HEADER + (g.rows - (r - g.low)) * g.rowH);
+			const [x, y] = [toX(Math.min(s0, s1)), toY(Math.max(r0, r1))];
+			const [w, hgt] = [toX(Math.max(s0, s1)) - x, toY(Math.min(r0, r1)) - y];
+			g2.fillStyle = '#ffffff12';
+			g2.fillRect(x, y, w, hgt);
+			g2.strokeStyle = '#ffffff90';
+			g2.lineWidth = 1;
+			g2.strokeRect(x + 0.5, y + 0.5, w - 1, hgt - 1);
 		}
 		// Out-of-view notes are marked at the edges.
 		const above = pattern.notes.some((x) => x[1] >= g.low + g.rows);
@@ -202,16 +238,25 @@ export class Grid {
 		}
 	}
 
+	// Where in the pattern the pointer is, in steps and rows with fractions. May lie outside.
+	place(event) {
+		const g = this.geo;
+		const rect = this.canvas.getBoundingClientRect();
+		return { step: (event.clientX - rect.left - g.gutter) / g.colW, row: g.low + g.rows - (event.clientY - rect.top - HEADER) / g.rowH };
+	}
+
 	hit(event) {
 		const g = this.geo;
 		if (!g) return null;
 		const rect = this.canvas.getBoundingClientRect();
-		const x = event.clientX - rect.left;
-		const y = event.clientY - rect.top;
-		if (y < HEADER) return null;
-		const step = Math.floor((x - g.gutter) / g.colW);
-		const row = g.low + (g.rows - 1 - Math.floor((y - HEADER) / g.rowH));
-		return { x, y, step, row, gutter: x < g.gutter };
+		if (event.clientY - rect.top < HEADER) return null;
+		const { step, row } = this.place(event);
+		return { step: Math.floor(step), row: Math.max(g.low, Math.floor(row)), gutter: step < 0 };
+	}
+
+	// The note under the pointer; the one on top, where one lies inside another.
+	noteAt({ step, row }) {
+		return this.layer.pattern.notes.filter((x) => x[1] === row && step >= x[0] && step < x[0] + x[2]).sort((a, b) => a[0] - b[0]).pop();
 	}
 
 	audition(row) {
@@ -222,93 +267,269 @@ export class Grid {
 	}
 
 	bind() {
-		const canvas = this.canvas;
-		canvas.addEventListener('pointerdown', (event) => {
-			// The right button is for locks.
-			if (event.button !== 0 || (event.ctrlKey && event.pointerType === 'mouse')) return;
-			const layer = this.layer;
-			const hit = this.hit(event);
-			if (!layer || !hit) return;
-			if (hit.gutter) {
-				this.audition(hit.row);
-				return;
-			}
-			if (hit.step < 0 || hit.step >= layer.pattern.length) return;
-			canvas.setPointerCapture(event.pointerId);
-			const notes = layer.pattern.notes;
-			// The one on top, where one lies inside another.
-			const existing = notes.filter((x) => x[1] === hit.row && hit.step >= x[0] && hit.step < x[0] + x[2]).sort((a, b) => a[0] - b[0]).pop();
-			// What a longer note would cover.
-			const after = notes.filter((x) => x[1] === hit.row && x[0] > (existing ? existing[0] : hit.step));
-			const gesture = `grid:${performance.now()}`;
-			if (existing) {
-				if (event.shiftKey || event.altKey) {
-					this.app.change(() => {
-						if (event.shiftKey) existing[3] = next(VELOCITIES, existing[3]);
-						else existing[4] = next(CHANCES, existing[4]);
-					});
-					if (event.shiftKey) this.audition(hit.row);
-					return;
-				}
-				this.drag = { note: existing, start: existing[0], after, moved: false, gesture, remove: true };
-			} else {
-				const note = [hit.step, hit.row, 1, 0.8, 1];
-				this.app.change((comp) => comp.layers[this.app.selected].pattern.notes.push(note), { coalesce: gesture });
-				this.drag = { note, start: hit.step, after, moved: false, gesture, remove: false };
-				this.audition(hit.row);
-			}
+		const { canvas } = this;
+		draggable(canvas, {
+			start: (event) => {
+				const hit = this.hit(event);
+				if (!this.layer || !hit) return false;
+				if (hit.gutter) {
+					this.audition(hit.row);
+					this.drag = isDrums(this.layer) ? { move() {} } : this.dragRows(event);
+				} else if (hit.step >= this.layer.pattern.length) return false;
+				else this.drag = this.mode === 'select' ? this.startPick(event, hit) : this.startDraw(event, hit);
+				return !!this.drag;
+			},
+			move: (event) => this.drag?.move(event),
+			end: (event, cut) => {
+				const { drag } = this;
+				this.drag = null;
+				drag?.end?.(event, cut);
+			},
 		});
-		canvas.addEventListener('pointermove', (event) => {
-			if (!this.drag) return;
-			const hit = this.hit(event);
-			if (!hit) return;
-			const { note, start, after } = this.drag;
-			const length = this.layer.pattern.length;
-			const len = Math.max(1, Math.min(length - start, hit.step - start + 1));
-			if (len !== note[2]) {
-				this.drag.moved = true;
-				this.drag.remove = false;
-				this.app.change(
-					(comp) => {
-						note[2] = len;
-						// A note takes the place of those it is drawn over: left underneath, they
-						// would go unseen and cut it short. Drawing it shorter again brings them back.
-						const { pattern } = comp.layers[this.app.selected];
-						pattern.notes = pattern.notes.filter((x) => !after.includes(x)).concat(after.filter((x) => x[0] >= start + len));
-					},
-					{ coalesce: this.drag.gesture },
-				);
-			}
-		});
-		const end = () => {
-			if (!this.drag) return;
-			const { note, remove } = this.drag;
-			this.drag = null;
-			if (remove) {
-				this.app.change((comp) => {
-					const notes = comp.layers[this.app.selected].pattern.notes;
-					const i = notes.indexOf(note);
-					if (i >= 0) notes.splice(i, 1);
-				});
-			} else {
-				this.app.change((comp) => {
-					const pattern = comp.layers[this.app.selected].pattern;
-					pattern.notes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-				}, { record: false });
-			}
-		};
-		canvas.addEventListener('pointerup', end);
-		canvas.addEventListener('pointercancel', end);
 		canvas.addEventListener(
 			'wheel',
 			(event) => {
 				const layer = this.layer;
 				if (!layer || isDrums(layer)) return;
 				event.preventDefault();
-				this.scroll(event.deltaY > 0 ? -1 : 1);
+				if (under(canvas, event)) this.scroll(event.deltaY > 0 ? -1 : 1);
 			},
 			{ passive: false },
 		);
+	}
+
+	// A change to the pattern that belongs to one gesture: only its first step is recorded,
+	// however long it takes.
+	edit(gesture, fn) {
+		this.app.change((comp) => fn(comp.layers[this.app.selected].pattern), { record: !gesture.recorded });
+		gesture.recorded = true;
+	}
+
+	// The names of the rows, dragged, take the rows with them.
+	dragRows(event) {
+		let from = event.clientY;
+		return {
+			move: (e) => {
+				const rows = Math.trunc((e.clientY - from) / this.geo.rowH);
+				if (!rows) return;
+				from += rows * this.geo.rowH;
+				this.scroll(rows);
+			},
+		};
+	}
+
+	// --- Drawing notes -----------------------------------------------------------
+
+	startDraw(event, hit) {
+		const { layer } = this;
+		const { notes } = layer.pattern;
+		const existing = this.noteAt(hit);
+		if (existing && (event.shiftKey || event.altKey)) {
+			this.app.change(() => {
+				if (event.shiftKey) existing[3] = next(VELOCITIES, existing[3]);
+				else existing[4] = next(CHANCES, existing[4]);
+			});
+			if (event.shiftKey) this.audition(hit.row);
+			return null;
+		}
+		const gesture = {};
+		const start = existing ? existing[0] : hit.step;
+		// What a longer note would cover.
+		const after = notes.filter((x) => x[1] === hit.row && x[0] > start);
+		const note = existing || [hit.step, hit.row, 1, 0.8, 1];
+		let remove = !!existing;
+		if (!existing) {
+			this.edit(gesture, (pattern) => pattern.notes.push(note));
+			this.audition(hit.row);
+		}
+		return {
+			move: (e) => {
+				const { length } = this.layer.pattern;
+				const len = Math.max(1, Math.min(length - start, Math.floor(this.place(e).step) - start + 1));
+				if (len === note[2]) return;
+				remove = false;
+				this.edit(gesture, (pattern) => {
+					note[2] = len;
+					// A note takes the place of those it is drawn over: left underneath, they
+					// would go unseen and cut it short. Drawing it shorter again brings them back.
+					pattern.notes = pattern.notes.filter((x) => !after.includes(x)).concat(after.filter((x) => x[0] >= start + len));
+				});
+			},
+			end: (e, cut) => {
+				// A press that turned into something else takes nothing away.
+				if (remove && cut) return;
+				this.edit(gesture, (pattern) => {
+					if (remove) pattern.notes = pattern.notes.filter((x) => x !== note);
+					pattern.notes.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+				});
+			},
+		};
+	}
+
+	// --- Picking notes and moving them ---------------------------------------------
+
+	setMode(mode) {
+		this.mode = mode;
+		if (mode === 'draw') this.picked = new Set();
+		this.canvas.classList.toggle('select', mode === 'select');
+		this.app.notify();
+	}
+
+	// Keeps what is picked in step with the pattern: undo and ✦ change it too.
+	follow(layer) {
+		const now = `${layer.id} ${JSON.stringify(layer.pattern.notes)}`;
+		if (now === this.followed) return;
+		const same = this.followed?.startsWith(`${layer.id} `);
+		this.followed = now;
+		if (this.drag) return;
+		const there = new Set(layer.pattern.notes.map(keyOf));
+		if (this.mode === 'select') this.picked = new Set([...(this.known.get(now) || (same ? this.picked : []))].filter((k) => there.has(k)));
+		this.showBar();
+	}
+
+	remember() {
+		const { layer } = this;
+		if (!layer) return;
+		this.known.set(`${layer.id} ${JSON.stringify(layer.pattern.notes)}`, new Set(this.picked));
+		if (this.known.size > 200) this.known.delete(this.known.keys().next().value);
+	}
+
+	pick(keys) {
+		this.picked = new Set(keys);
+		this.remember();
+		this.showBar();
+		this.draw();
+	}
+
+	// Changes picked notes; `fn` gets the pattern and returns its new notes.
+	work(fn, gesture = {}) {
+		const { layer } = this;
+		if (!layer || !this.picked.size) return;
+		const done = fn(layer.pattern, isDrums(layer));
+		if (!done) return this.app.say('no room behind them: make the pattern longer');
+		if (!gesture.recorded) this.remember();
+		this.edit(gesture, (pattern) => {
+			pattern.notes = done.notes;
+			this.picked = done.picked;
+			this.remember();
+		});
+		this.showBar();
+		this.draw();
+	}
+
+	startPick(event, hit) {
+		const note = this.noteAt(hit);
+		// Fingers have no shift key: each tap adds a note or takes it back.
+		const add = event.shiftKey || event.pointerType === 'touch';
+		if (!note) return this.startBox(event, event.shiftKey);
+		const key = keyOf(note);
+		const fresh = !this.picked.has(key);
+		if (fresh) this.pick(add ? [...this.picked, key] : [key]);
+		this.audition(note[1]);
+		const { layer } = this;
+		const drums = isDrums(layer);
+		const gesture = {};
+		const before = { ...layer.pattern, notes: layer.pattern.notes.map((x) => x.slice()) };
+		const picked = new Set(this.picked);
+		const from = this.place(event);
+		const copy = event.altKey;
+		let at = [0, 0];
+		return {
+			move: (e) => {
+				this.scrollAtEdge(e);
+				const to = this.place(e);
+				const by = reach(before, picked, Math.round(to.step - from.step), Math.round(to.row - from.row), drums);
+				if (by[0] === at[0] && by[1] === at[1]) return;
+				if (by[1] !== at[1] && !this.app.audio.playing) this.audition(note[1] + by[1]);
+				at = by;
+				this.work(() => moveNotes(before, picked, ...by, { drums, copy: copy && (by[0] || by[1]) }), gesture);
+			},
+			end: (e, cut) => {
+				if (gesture.recorded || cut || fresh) return;
+				this.pick(add ? [...this.picked].filter((k) => k !== key) : [key]);
+			},
+		};
+	}
+
+	startBox(event, add) {
+		const { step, row } = this.place(event);
+		const base = add ? [...this.picked] : [];
+		this.pick(base);
+		return {
+			move: (e) => {
+				this.scrollAtEdge(e);
+				const to = this.place(e);
+				const box = { s0: step, r0: row, s1: to.step, r1: to.row };
+				this.box = box;
+				const [left, right] = [Math.min(step, to.step), Math.max(step, to.step)];
+				const [low, high] = [Math.floor(Math.min(row, to.row)), Math.max(row, to.row)];
+				const inside = this.layer.pattern.notes.filter((x) => x[1] >= low && x[1] < high && x[0] < right && x[0] + x[2] > left);
+				this.picked = new Set([...base, ...inside.map(keyOf)]);
+				this.draw();
+			},
+			end: () => {
+				this.box = null;
+				this.pick(this.picked);
+			},
+		};
+	}
+
+	// Dragging past the top or bottom brings more rows into view.
+	scrollAtEdge(event) {
+		if (isDrums(this.layer)) return;
+		const rect = this.canvas.getBoundingClientRect();
+		const now = performance.now();
+		if (now - (this.edged || 0) < 70) return;
+		const dir = event.clientY < rect.top + HEADER ? 1 : event.clientY > rect.bottom ? -1 : 0;
+		if (!dir) return;
+		this.edged = now;
+		this.scroll(dir);
+	}
+
+	roll() {
+		const { app, layer } = this;
+		if (!layer || app.held('notes', layer, 'this pattern')) return;
+		app.remembering('notes', layer, () => this.work((pattern, drums) => rollNotes(pattern, this.picked, new Rng(), { drums, rows: pattern.notes.map((x) => x[1]) })));
+	}
+
+	// Under the grid: what each way does, or what can be done with what is picked.
+	showBar() {
+		const n = this.picked.size;
+		const text = this.mode === 'draw' ? 'click to add · drag to lengthen · click a note to remove' : n ? '' : 'drag over notes to select them';
+		const key = `${this.mode} ${n} ${text}`;
+		if (key === this.barKey) return;
+		this.barKey = key;
+		if (!n) {
+			const more = this.mode === 'draw' ? h('span', { class: 'what mouse' }, h('kbd', {}, 'shift'), ' click: louder/softer · ', h('kbd', {}, 'alt'), ' click: sometimes') : null;
+			return this.bar.replaceChildren(h('span', { class: 'what' }, text), ...(more ? [more] : []));
+		}
+		const button = (label, title, onclick) => h('button', { class: 'btn small', title, onclick }, label);
+		this.bar.replaceChildren(
+			h('span', { class: 'what' }, `${n} ${n === 1 ? 'note' : 'notes'}`),
+			button('✦ reroll', 'other notes in place of these', () => this.roll()),
+			button('repeat', 'the same again right behind them (⌘D)', () => this.work((p) => repeatNotes(p, this.picked))),
+			button('delete', 'delete (backspace)', () => this.work((p) => removeNotes(p, this.picked))),
+			h('button', { class: 'btn small icon', title: 'let go of them (esc)', 'aria-label': 'let go of them', onclick: () => this.pick([]) }, iconEl('close')),
+		);
+	}
+
+	// Keys for picked notes. True if one was used.
+	press(event) {
+		if (this.mode !== 'select' || !this.el.isConnected || !this.layer) return false;
+		const mod = event.metaKey || event.ctrlKey;
+		if (mod && event.code === 'KeyA') return this.pick(this.layer.pattern.notes.map(keyOf)), true;
+		if (!this.picked.size) return false;
+		if (mod && event.code === 'KeyD') return this.work((p) => repeatNotes(p, this.picked)), true;
+		if (mod || event.altKey) return false;
+		if (event.key === 'Escape') return this.pick([]), true;
+		if (event.key === 'Delete' || event.key === 'Backspace') return this.work((p) => removeNotes(p, this.picked)), true;
+		const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key];
+		if (!by) return false;
+		const drums = isDrums(this.layer);
+		// With shift by a beat or an octave.
+		const far = event.shiftKey ? [Math.max(1, Math.round(this.layer.pattern.rate)), drums ? 1 : this.app.comp.palette.length] : [1, 1];
+		this.work((p) => moveNotes(p, this.picked, by[0] * far[0], by[1] * far[1], { drums }));
+		return true;
 	}
 
 	scroll(rows) {

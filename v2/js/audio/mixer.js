@@ -177,6 +177,11 @@ export class Mixer {
 		return this.tables.run({ job: 'weigh', params: { ...params }, row, piece: { ...piece } }, URGENT);
 	}
 
+	// The same for an instrument under the keys (js/perform.js).
+	weighKeys(sound) {
+		return this.tables.run({ job: 'weigh-keys', sound: JSON.parse(JSON.stringify(sound)) }, URGENT);
+	}
+
 	stems(comp, options, onProgress) {
 		return this.pool.run({ job: 'stems', comp: JSON.parse(JSON.stringify(comp)), options }, URGENT, onProgress);
 	}

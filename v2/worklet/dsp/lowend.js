@@ -85,6 +85,8 @@ export class LowEnd {
 		this.swells = false;
 		this.harmonics = 0.2;
 		this.duck = 1;
+		// Less than one while a performer holds the kick back (stage.js).
+		this.yields = 1;
 		// Samples until the next kick, counted from the block's first sample.
 		this.kickIn = FAR;
 		this.steerFor = -1;
@@ -284,7 +286,7 @@ export class LowEnd {
 			const s = SINE[k] + (SINE[k + 1] - SINE[k]) * (x - k);
 			const ka = this.kickAmp;
 			const ke = ka / this.kickPeak;
-			const sa = this.stopped ? 0 : this.subAmp * (1 - (ka > 1e-5 ? Math.min(1, ke * 1.15) : 0) * this.duck);
+			const sa = this.stopped ? 0 : this.subAmp * (1 - (ka > 1e-5 ? Math.min(1, ke * 1.15) : 0) * this.duck * this.yields);
 			let ky = 0;
 			if (ka > 1e-5) {
 				const d = this.kickDrive;
