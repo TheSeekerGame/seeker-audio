@@ -8,14 +8,15 @@
 //             instrument was tuned by; the layers that push a region too far are
 //             held back there, and the master gets what is left as a broad stroke;
 //   space     how loud the reverb comes back against the dry sound;
-//   master    the gain that brings the song to its loudness.
+//   master    the gain that brings the song to one level, and how hard its loudest section
+//             is driven into the clipper and the limiter from there.
 //
 // Kick and sub are never measured: they are made to a fixed level, and everything
 // else is set around them. The result depends only on the song (not on its
 // faders, mutes, or name), so a link sounds the same everywhere.
 
 import { Studio, songMessages, BLOCK, MAX_LAYERS } from '../../worklet/dsp/studio.js';
-import { WIDEST } from '../../worklet/dsp/master.js';
+import { WIDEST, CEILING, CLIP, Clipper, Limiter } from '../../worklet/dsp/master.js';
 import { GatedLoudness, gated } from './loudness.js';
 import { Spectrum, BAND_CENTRES, REGIONS, regionPowers } from './spectrum.js';
 import { tempoBpm } from '../tuning.js';
@@ -24,7 +25,14 @@ import { plainPieces } from '../pieces.js';
 export const MIX_SR = 48000;
 const REFERENCE_VOLUME = 0.75;
 const SPACE_TAP = MAX_LAYERS;
-export const TARGET_LOUDNESS = -13;
+// The level a song's balance is made at, before the master is driven.
+const LEVEL = -13;
+// How loud the loudest section comes out, in LUFS, and how much of its energy the clipper
+// may take for that, in dB: past it a song stays a little quieter rather than break up.
+// Without drums there is no drop to be loud.
+const LOUD = { drop: { lufs: -7, clipped: -20 }, bass: { lufs: -9, clipped: -24 }, calm: { lufs: -11, clipped: -30 } };
+const MOST_DRIVE = 14;
+const USUAL_DRIVE = 2.5;
 
 // Loudness of each role with the kick's peak near 0.68, in K-weighted dB. Drums and
 // bass keep the level they are made at.
@@ -112,7 +120,7 @@ export function roughMix(comp, known = {}) {
 	return {
 		strips: comp.layers.map((l) => known[l.id] || { gain: round(ROLE_LOUDNESS[l.role] === undefined ? 1 : gain((l.engine === 'bells' && l.role === 'drone' ? -14 : TYPICAL_GAIN[l.engine]) ?? 6)), bands: [] }),
 		returns: known.returns || { space: TYPICAL_RETURN, echo: 1.4 },
-		master: known.master || { gain: 1, bands: [] },
+		master: known.master || { gain: 1, drive: USUAL_DRIVE, bands: [] },
 	};
 }
 
@@ -282,8 +290,91 @@ class Peaks {
 	}
 }
 
+// --- Loudness ------------------------------------------------------------------------
+
+// The section with the most going on, drums and bass before all, as a song of its own.
+export function dropOf(comp) {
+	const { count, tones } = comp.form;
+	const plays = (layer, s) => layer.sections === -1 || !!((layer.sections >> s) & 1);
+	const weight = (l) => (l.role === 'drums' || l.role === 'bass' ? 3 : 1);
+	const much = Array.from({ length: count }, (_, s) => comp.layers.reduce((sum, l) => sum + (plays(l, s) ? weight(l) : 0), 0));
+	const at = much.indexOf(Math.max(...much));
+	return {
+		comp: { ...comp, form: { ...comp.form, count: 1, tones: [tones[at % tones.length]] }, layers: comp.layers.map((l) => ({ ...l, sections: -1 })) },
+		audible: comp.layers.map((l) => plays(l, at)),
+	};
+}
+
+// Plays the drop up to where the clipper begins.
+function playDrop(comp, sources, mix) {
+	const { comp: drop, audible } = dropOf(comp);
+	const studio = new Studio(MIX_SR, { sources, quality: 2 });
+	const level = { ...drop, space: { ...drop.space, tide: 0 }, master: undefined, layers: drop.layers.map((l) => ({ ...l, volume: REFERENCE_VOLUME, pieces: plainPieces(l) })) };
+	for (const msg of songMessages(level, { audible, mix })) studio.handle(msg);
+	studio.master.open = true;
+	studio.handle({ type: 'play' });
+	// Slow sounds and the space need a moment to be there.
+	const beat = 60 / tempoBpm(comp.tempo, comp.base);
+	const before = Math.ceil((3 * MIX_SR) / BLOCK);
+	const blocks = Math.ceil((clamp(beat * comp.meter * 3, 5, 8) * MIX_SR) / BLOCK);
+	const L = new Float32Array(blocks * BLOCK);
+	const R = new Float32Array(blocks * BLOCK);
+	const [l, r] = [new Float32Array(BLOCK), new Float32Array(BLOCK)];
+	for (let b = -before; b < blocks; b++) {
+		studio.render(l, r, BLOCK);
+		studio.song.notes.length = 0;
+		if (b < 0) continue;
+		L.set(l, b * BLOCK);
+		R.set(r, b * BLOCK);
+	}
+	const has = (role) => comp.layers.some((x, i) => audible[i] && x.role === role);
+	return { L, R, want: has('drums') ? LOUD.drop : has('bass') ? LOUD.bass : LOUD.calm };
+}
+
+// What comes out of the clipper and the limiter for a drive: LUFS, and the share of the
+// energy that was clipped, in dB.
+function driven({ L, R }, drive) {
+	const [cl, cr] = [new Clipper(), new Clipper()];
+	const limiter = new Limiter(MIX_SR);
+	const ear = new GatedLoudness(MIX_SR);
+	const [l, r] = [new Float32Array(BLOCK), new Float32Array(BLOCK)];
+	let cut = 0;
+	let all = 1e-12;
+	for (let from = 0; from < L.length; from += BLOCK) {
+		for (let i = 0; i < BLOCK; i++) {
+			const x = L[from + i] * drive;
+			const y = R[from + i] * drive;
+			l[i] = cl.process(x / CLIP) * CLIP;
+			r[i] = cr.process(y / CLIP) * CLIP;
+			cut += (x - l[i]) ** 2 + (y - r[i]) ** 2;
+			all += x * x + y * y;
+		}
+		limiter.process(l, r, BLOCK);
+		ear.add(l, r);
+	}
+	return { lufs: ear.db - 0.69, clipped: db(cut / all) };
+}
+
+// How hard to drive a song: up to its loudness, not past what it can take, and never less
+// than what brings its highest peak to the ceiling.
+function findDrive(drop) {
+	const { L, R, want } = drop;
+	let peak = 1e-4;
+	for (let i = 0; i < L.length; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
+	const least = clamp(20 * Math.log10(CEILING / peak), -24, 24);
+	let low = least;
+	let high = Math.max(least, MOST_DRIVE);
+	for (let k = 0; k < 6 && high - low > 0.1; k++) {
+		const at = (low + high) / 2;
+		const { lufs, clipped } = driven(drop, gain(at));
+		if (lufs < want.lufs && clipped < want.clipped) low = at;
+		else high = at;
+	}
+	return round(gain((low + high) / 2));
+}
+
 export function automix(comp, sources = new Map()) {
-	if (!comp.layers.length) return { strips: [], returns: { space: 1, echo: 1 }, master: { gain: 1, bands: [] } };
+	if (!comp.layers.length) return { strips: [], returns: { space: 1, echo: 1 }, master: { gain: 1, drive: 1, bands: [] } };
 	const character = characterOf(comp);
 	const isLow = (layer) => ROLE_LOUDNESS[layer.role] === undefined;
 	const hasLows = comp.layers.some(isLow);
@@ -377,15 +468,17 @@ export function automix(comp, sources = new Map()) {
 	const mid = layers.reduce((sum, l, i) => sum + l.mid * change(i), room.mid * wetScale) + 1e-9;
 	const side = layers.reduce((sum, l, i) => sum + l.side * change(i), room.side * wetScale);
 	const narrowed = db((mid + Math.min(side, WIDEST ** 2 * mid)) / (mid + side));
-	const wanted = TARGET_LOUDNESS + (hasLows ? 0 : -2) - 2.5 * (comp.space.tide || 0) - gated(together(change)) - (ear(equalized) - ear(plain)) - narrowed;
+	const wanted = LEVEL + (hasLows ? 0 : -2) - 2.5 * (comp.space.tide || 0) - gated(together(change)) - (ear(equalized) - ear(plain)) - narrowed;
 	const others = 10 ** (gated(together((i) => (isLow(comp.layers[i]) ? 0 : change(i)))) / 20);
 	const lowGain = Math.max(...comp.layers.map((l, i) => (isLow(l) ? strips[i].gain / rough.strips[i].gain : 0)));
 	const headroom = 20 * Math.log10(0.891 / Math.max(1e-4, peaks.high * lowGain + others)) + 4.5;
 	const over = clamp((wanted - headroom) * 0.7, 0, 5);
 	const out = balanced.strips.map((s, i) => ({ gain: round(isLow(comp.layers[i]) ? s.gain * gain(-over) : s.gain), bands: s.bands }));
-	return {
+	const mix = {
 		strips: out,
 		returns: { space: round(returned), echo: 1.4 },
-		master: { gain: round(gain(clamp(Math.min(wanted, headroom + over), -24, 24))), bands: balanced.master },
+		master: { gain: round(gain(clamp(Math.min(wanted, headroom + over), -24, 24))), drive: 1, bands: balanced.master },
 	};
+	mix.master.drive = findDrive(playDrop(comp, sources, mix));
+	return mix;
 }

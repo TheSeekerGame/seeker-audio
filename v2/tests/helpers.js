@@ -17,9 +17,9 @@ export function song(layers, more = {}) {
 }
 
 // Renders a song through the whole studio. `each` sees every block.
-export function render(comp, seconds, { mix = null, master = true, each = null, sources = sourcesFor(comp) } = {}) {
+export function render(comp, seconds, { mix = null, master = true, each = null, audible = null, sources = sourcesFor(comp) } = {}) {
 	const studio = new Studio(SR, { sources, quality: 2 });
-	for (const msg of songMessages(comp, { mix })) studio.handle(msg);
+	for (const msg of songMessages(comp, { mix, audible })) studio.handle(msg);
 	studio.bypassMaster = !master;
 	studio.handle({ type: 'play' });
 	const total = Math.ceil((seconds * SR) / BLOCK) * BLOCK;

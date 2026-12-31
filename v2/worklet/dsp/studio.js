@@ -81,13 +81,13 @@ export class Studio {
 	swap() {
 		const list = this.next;
 		this.next = null;
-		const before = this.master.gain * this.console.returns.space;
+		const before = this.master.gain * this.master.drive * this.console.returns.space;
 		this.song = new Song(this.sr, this.ctx);
 		this.console.begin(this.song);
 		this.master.begin();
 		for (const msg of list) this.handle(msg);
 		// What still rings in the space goes on at the level it had.
-		this.console.returns.space = before / Math.max(1e-3, this.master.gain);
+		this.console.returns.space = before / Math.max(1e-3, this.master.gain * this.master.drive);
 	}
 
 	// Renders one block (at most 128 samples) of the finished song.

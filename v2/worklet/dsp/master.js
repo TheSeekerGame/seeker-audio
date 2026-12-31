@@ -1,13 +1,16 @@
 // The master: a tonal balance equalizer, a mono bottom, sides that give way to a
-// loud middle and never outweigh it for long, a clean clipper, and a look-ahead
-// limiter. The level is set by
-// measuring the song (js/audio/automix.js), not by chasing it, so quiet
-// passages stay quiet. The output never passes -1 dBFS.
+// loud middle and never outweigh it for long; then a clean clipper that takes the tips
+// off, and a look-ahead limiter that leans on everything together and glues it. How hard
+// both are driven is set by measuring the song's loudest section (js/audio/automix.js),
+// not by chasing it, so quiet passages stay quieter. The output reaches 0 dBFS and never
+// passes it.
 
 import { SVF, clamp } from './core.js';
 import { Equalizer } from './console.js';
 
-export const CEILING = 0.891;
+export const CEILING = 0.999;
+// The clipper's full scale: 3 dB over the ceiling, which is what is left for the limiter.
+export const CLIP = CEILING * 1.41;
 const KNEE = 0.62;
 const SPAN = 1 - KNEE;
 // The most the sides may weigh against the middle, so a song survives in mono.
@@ -17,7 +20,7 @@ export const WIDEST = 0.84;
 // sample. Above it the curve bends smoothly to full scale. Only what the clipper
 // takes away is averaged through its integral, which removes the aliasing a
 // plain clipper adds without dulling the signal itself.
-class Clipper {
+export class Clipper {
 	constructor() {
 		this.x1 = 0;
 		this.r1 = 0;
@@ -120,6 +123,11 @@ export class Master {
 		this.level = 1;
 		this.volume = 1;
 		this.gain = 1;
+		// How hard the clipper and the limiter are driven, and where that is now.
+		this.push = 1;
+		this.drive = 1;
+		// Measuring wants to hear what comes before them.
+		this.open = false;
 		this.sideHp = [new SVF(), new SVF()];
 		this.setBase(48);
 		this.clipL = new Clipper();
@@ -143,11 +151,15 @@ export class Master {
 		this.fresh = true;
 	}
 
-	set({ gain, bands, volume }) {
+	set({ gain, drive, bands, volume }) {
 		if (gain !== undefined) this.level = gain;
+		if (drive !== undefined) this.push = drive;
 		// 0.85 is the level the mix is made for; above it the limiter works harder.
 		if (volume !== undefined) this.volume = (volume / 0.85) ** 2;
-		if (this.fresh) this.gain = this.level * this.volume;
+		if (this.fresh) {
+			this.gain = this.level * this.volume;
+			this.drive = this.push;
+		}
 		if (bands) this.eq.set(bands);
 	}
 
@@ -157,6 +169,8 @@ export class Master {
 		const [h1, h2] = this.sideHp;
 		const step = ((this.level * this.volume - this.gain) * Math.min(1, (n / this.sr) * 6)) / n;
 		let g = this.gain;
+		const lean = ((this.push - this.drive) * Math.min(1, (n / this.sr) * 6)) / n;
+		let d = this.drive;
 		const allowed = this.sidePower > 1e-9 ? Math.min(1, WIDEST * Math.sqrt(this.midPower / this.sidePower)) : 1;
 		const widen = (clamp(allowed, 0.35, 1) - this.width) / n;
 		let width = this.width;
@@ -172,14 +186,24 @@ export class Master {
 			sideSum += side * side;
 			const m = mid < 0 ? -mid : mid;
 			side *= width * (1 - 0.45 * (m > 1 ? 1 : m));
-			L[i] = this.clipL.process(mid + side);
-			R[i] = this.clipR.process(mid - side);
+			d += lean;
+			L[i] = (mid + side) * d;
+			R[i] = (mid - side) * d;
 		}
 		this.gain = g;
+		this.drive = d;
 		this.width = width;
 		const slow = Math.min(1, n / (0.4 * this.sr));
 		this.midPower += (midSum / n - this.midPower) * slow;
 		this.sidePower += (sideSum / n - this.sidePower) * slow;
+		if (!this.open) this.squeeze(L, R, n);
+	}
+
+	squeeze(L, R, n) {
+		for (let i = 0; i < n; i++) {
+			L[i] = this.clipL.process(L[i] / CLIP) * CLIP;
+			R[i] = this.clipR.process(R[i] / CLIP) * CLIP;
+		}
 		this.limiter.process(L, R, n);
 	}
 }

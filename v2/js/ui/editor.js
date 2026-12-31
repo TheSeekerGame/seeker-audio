@@ -420,7 +420,7 @@ export class Editor {
 				echo,
 			),
 			h('div', { class: 'section' }, h('div', { class: 'section-head' }, 'groove'), groove),
-			h('div', { class: 'section' }, h('div', { class: 'section-head' }, 'master', h('span', { class: 'about' }, 'the mix sets itself; the output never passes -1 dB')), master),
+			h('div', { class: 'section' }, h('div', { class: 'section-head' }, 'master', h('span', { class: 'about' }, 'the mix sets itself; the output never passes 0 dB')), master),
 			),
 		);
 	}

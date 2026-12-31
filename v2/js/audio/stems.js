@@ -1,19 +1,19 @@
 // Stem export. The song is rendered silently, faster than real time, by the same
 // code that plays it, and every layer is caught after its own effects, room-making,
-// and fader. Space and echo, which layers share, come out as two return stems. The
-// master's tone and level are applied to each, so the stems add up to the song
-// before the master's clipper and limiter. Runs in a worker (worker.js).
+// and fader. Space and echo, which layers share, come out as two return stems. Nothing
+// of the master is on them: no equalizer, clipper, or limiter. They add up to the mix as
+// it is before mastering. Runs in a worker (worker.js).
 
 import { zip } from './zip.js';
 import { Studio, songMessages, BLOCK, MAX_LAYERS } from '../../worklet/dsp/studio.js';
-import { Equalizer } from '../../worklet/dsp/console.js';
-import { CEILING } from '../../worklet/dsp/master.js';
 import { tempoBpm, tempoLabel, indexRatio, ratioLabel, rootHz } from '../tuning.js';
 import { ROLES, audibleLayers, isDrums } from '../state.js';
 import { INSTRUMENTS } from '../instruments.js';
 
 const SR = 48000;
 const TAIL_SECONDS = 4;
+// Where the peak of all stems together is put: -1 dBFS.
+const PEAK = 0.891;
 const UNITS_PER_BEAT = 24; // every step length is a whole number of 1/24 beats
 export const MAX_CYCLE_BARS = 64;
 
@@ -95,15 +95,12 @@ export function renderStems(comp, { bars, layers: exported, returns, mix, source
 	const taps = new Array(MAX_LAYERS + 2).fill(null);
 	const stems = slots.map((slot) => {
 		taps[slot] = [new Float32Array(BLOCK), new Float32Array(BLOCK)];
-		const eq = new Equalizer(SR);
-		eq.set(mix?.master?.bands || []);
-		return { tap: taps[slot], eq, l: new Float32Array(length), r: new Float32Array(length) };
+		return { tap: taps[slot], l: new Float32Array(length), r: new Float32Array(length) };
 	});
 	studio.console.taps = taps;
 	studio.handle({ type: 'play' });
 	const L = new Float32Array(BLOCK);
 	const R = new Float32Array(BLOCK);
-	const level = (mix?.master?.gain ?? 1) * ((comp.master.volume || 0.85) / 0.85) ** 2;
 	let stemPeak = 1e-9;
 	let mixPeak = 1e-9;
 	const report = Math.ceil(length / BLOCK / 40);
@@ -114,11 +111,10 @@ export function renderStems(comp, { bars, layers: exported, returns, mix, source
 		studio.song.notes.length = 0;
 		L.fill(0);
 		R.fill(0);
-		for (const { tap, eq, l, r } of stems) {
-			if (eq.stages.length) eq.process(tap[0], tap[1], n);
+		for (const { tap, l, r } of stems) {
 			for (let i = 0; i < n; i++) {
-				const x = tap[0][i] * level;
-				const y = tap[1][i] * level;
+				const x = tap[0][i];
+				const y = tap[1][i];
 				l[pos + i] = x;
 				r[pos + i] = y;
 				L[i] += x;
@@ -130,7 +126,7 @@ export function renderStems(comp, { bars, layers: exported, returns, mix, source
 		if (b % report === 0) onProgress?.(pos / length);
 	}
 	// One shared gain, so the stems keep their balance and none of them clips.
-	const gain = Math.min(CEILING / mixPeak, 0.98 / stemPeak, 8);
+	const gain = Math.min(PEAK / mixPeak, 0.98 / stemPeak, 8);
 
 	const names = exported.map((index, slot) => stemName(comp, index, slot));
 	if (returns) names.push(...returnNames(exported.length));
@@ -165,7 +161,7 @@ function aboutText(comp, bars, gain, returns) {
 		`palette: ${pitches.join(', ')}`,
 		'',
 		returns
-			? 'Each layer includes its own effects. Space and echo are shared, so they come as two return stems. Line every file up at the start and they add up to the song (before the master clipper and limiter).'
+			? 'Each layer includes its own effects. Space and echo are shared, so they come as two return stems. Line every file up at the start and they add up to the song before mastering: there is no equalizer, clipper, or limiter of the master on them.'
 			: 'Each layer includes its own effects but no space or echo, ready for your own reverb and delay.',
 		`All stems were scaled together by ${gain >= 1 ? '+' : ''}${(20 * Math.log10(gain)).toFixed(1)} dB so their sum peaks at -1 dBFS; their balance is unchanged.`,
 		'',
