@@ -3056,12 +3056,15 @@ a.menu-item {
 .track {
 	display: grid;
 	grid-template-columns: 84px minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
-	gap: 6px;
-	flex: 0 1 54px;
-	min-height: 40px;
+	grid-template-rows: minmax(0, 1fr) auto;
+	gap: 4px 6px;
+	flex: 0 1 60px;
+	min-height: 44px;
 }
 
 .track.heads {
+	grid-template-rows: auto;
+	align-items: end;
 	flex: none;
 	min-height: 0;
 	color: var(--muted);
@@ -3069,7 +3072,108 @@ a.menu-item {
 	text-align: center;
 }
 
+/* What is coming: from the right, and now at the left end. */
+.lane {
+	grid-column: 2 / -1;
+	position: relative;
+	height: 5px;
+	border-radius: 2px;
+	background: #ffffff0b;
+	overflow: hidden;
+}
+
+.track.all .lane {
+	height: 12px;
+}
+
+.lane::before {
+	content: '';
+	position: absolute;
+	z-index: 1;
+	inset: 0 auto 0 0;
+	width: 2px;
+	background: var(--white);
+}
+
+.flow {
+	position: absolute;
+	inset: 0 auto 0 0;
+	will-change: transform;
+}
+
+.flow i {
+	position: absolute;
+	bottom: 0;
+	background: var(--color);
+	opacity: 0.55;
+}
+
+.flow b {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 2px;
+	margin-left: -1px;
+	background: var(--text-2);
+}
+
+.flow b.drop {
+	width: 3px;
+	background: var(--white);
+}
+
+.flow b.next {
+	opacity: 0.4;
+}
+
+.coming {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 5px 6px;
+	color: var(--text-2);
+	font-size: 11.5px;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.coming strong {
+	min-width: 2ch;
+	color: var(--text);
+	font-size: 17px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.coming .beats {
+	display: flex;
+	flex-basis: 100%;
+	gap: 3px;
+}
+
+.coming .beats i {
+	width: 4px;
+	height: 4px;
+	border-radius: 50%;
+	background: var(--line-3);
+}
+
+.coming .beats i.left {
+	background: var(--text-2);
+}
+
+.soon .coming,
+.soon .coming strong {
+	color: var(--white);
+}
+
+.soon .coming .beats i.left {
+	background: var(--white);
+	box-shadow: 0 0 6px #ffffffa0;
+}
+
 .track .who {
+	grid-row: 1 / -1;
 	position: relative;
 	display: grid;
 	grid-template-columns: 1fr 1fr;
@@ -3129,6 +3233,7 @@ a.menu-item {
 }
 
 .track.silent .name,
+.track.silent .lane,
 .track.silent .hold {
 	opacity: 0.4;
 }
@@ -3377,6 +3482,19 @@ a.menu-item {
 		max-height: 44px;
 		min-height: 0;
 		grid-template-columns: 132px minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+		row-gap: 2px;
+	}
+
+	.lane {
+		height: 3px;
+	}
+
+	.track.all .lane {
+		height: 6px;
+	}
+
+	.coming .beats {
+		flex-basis: auto;
 	}
 
 	.track .who {

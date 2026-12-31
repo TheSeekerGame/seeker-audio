@@ -195,6 +195,7 @@ export class Listen {
 		this.center.classList.toggle('invite', !audio.playing && !app.preparing);
 		if (this.wasPlaying !== audio.playing) {
 			this.wasPlaying = audio.playing;
+			if (!audio.playing) app.performing?.showAhead(0);
 			this.center.replaceChildren(svg(audio.playing ? ICONS.stop : ICONS.play));
 			this.center.setAttribute('aria-label', audio.playing ? 'stop' : 'play');
 			this.play.replaceChildren(svg(audio.playing ? ICONS.stop : ICONS.play));
@@ -425,7 +426,10 @@ export class Listen {
 			scope.analyse();
 			this.takeLevels();
 			const beat = this.app.audio.beatNow();
-			if (beat !== null) this.follow(beat);
+			if (beat !== null) {
+				this.follow(beat);
+				this.app.performing?.showAhead(beat);
+			}
 		}
 		// Traces need a moment to fade after the last sound.
 		this.fading = sounding ? 40 : Math.max(0, (this.fading || 0) - 1);

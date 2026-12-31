@@ -139,6 +139,48 @@ export function keysOf(comp) {
 	});
 }
 
+// --- What is coming -------------------------------------------------------------
+
+export const playsIn = (layer, section) => layer.sections === -1 || !!((layer.sections >> section) & 1);
+
+// What each section has that makes a drop a drop: the kick; where that never comes or goes,
+// drums and bass. Where they do not either, only which layers play tells sections apart.
+function weights(comp) {
+	const audible = audibleLayers(comp);
+	const heard = comp.layers.filter((_, i) => audible[i]);
+	const count = (test) => Array.from({ length: comp.form.count }, (_, s) => heard.filter((l) => test(l) && playsIn(l, s)).length);
+	const kick = count((l) => l.engine === 'drums' && l.pattern.notes.some((x) => x[1] === 0)).map((x) => Math.min(1, x));
+	const moves = (list) => list.some((x) => x !== list[0]);
+	if (moves(kick)) return { list: kick, big: true };
+	const low = count((l) => isDrums(l) || l.role === 'bass');
+	if (moves(low)) return { list: low, big: true };
+	return { list: low.map((_, s) => heard.map((l) => +playsIn(l, s)).join('')), big: false };
+}
+
+// Every border between two sections where the song turns: 'drop' where the weight comes
+// in, 'break' where it goes, 'next' where it is only another section, by the section that
+// begins there.
+export function turnsOf(comp) {
+	const { list, big } = weights(comp);
+	return list.map((now, s) => {
+		const before = list[(s + list.length - 1) % list.length];
+		return now === before ? null : !big ? 'next' : now > before ? 'drop' : 'break';
+	});
+}
+
+// The next of them after a beat: what it is, how many bars until then with this one, and
+// how many beats are left of this one.
+export function nextTurn(comp, turns, beat) {
+	const { form, meter } = comp;
+	const bar = Math.floor(beat / meter + 1e-6);
+	const block = Math.floor(bar / form.bars);
+	for (let k = 1; k <= form.count; k++) {
+		const kind = turns[(block + k) % form.count];
+		if (kind) return { kind, bars: (block + k) * form.bars - bar, beats: Math.max(1, Math.ceil((bar + 1) * meter - beat - 1e-6)) };
+	}
+	return null;
+}
+
 export class Performance {
 	constructor(app) {
 		this.app = app;
@@ -147,7 +189,9 @@ export class Performance {
 		// keys: a way back from anything.
 		this.sounds = [];
 		this.at = -1;
-		this.level = 0.8;
+		// A fader's gain is its square: this is 10 dB under the top, a voice behind the song
+		// with room to come forward.
+		this.level = 0.57;
 		this.reset();
 	}
 

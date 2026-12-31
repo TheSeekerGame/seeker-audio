@@ -5,7 +5,7 @@
 import { h, iconEl, svg, INSTRUMENT_ICONS } from './dom.js';
 import { draggable } from './drag.js';
 import { Knob } from './knob.js';
-import { keysOf, kindsOf, kindOf, knobParam, knobValue, ENGINES, KNOB_IDS, ROWS, COLUMNS } from '../perform.js';
+import { keysOf, kindsOf, kindOf, knobParam, knobValue, ENGINES, KNOB_IDS, ROWS, COLUMNS, playsIn, turnsOf, nextTurn } from '../perform.js';
 import { indexRatio, ratioLabel } from '../tuning.js';
 import { INSTRUMENTS } from '../instruments.js';
 
@@ -16,6 +16,8 @@ const LETTERS = [
 	['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH'],
 	['KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyB', 'KeyN'],
 ];
+// How much of the song is in sight ahead, in sections.
+const AHEAD = 1.5;
 // This much around the middle of a filter is still the middle.
 const REST = 0.07;
 
@@ -99,12 +101,17 @@ export class PerformPanel {
 		});
 		this.pads.replaceChildren(...this.elements);
 		this.meters = new Map();
+		this.lanes = [];
+		this.turns = turnsOf(comp);
+		this.coming = h('div', { class: 'coming', role: 'timer' });
+		this.said = '';
 		this.rows = performance.layers.map(({ layer, index }) => this.row(index, nameOf(layer), this.colors[layer.color]));
 		this.tracksEl.replaceChildren(
-			h('div', { class: 'track heads', 'aria-hidden': 'true' }, h('span', {}), h('span', {}, 'filter'), h('span', {}, 'space'), h('span', {}, 'echo')),
+			h('div', { class: 'track heads' }, this.coming, h('span', {}, 'filter'), h('span', {}, 'space'), h('span', {}, 'echo')),
 			this.row(-1, 'all'),
 			...this.rows,
 		);
+		this.showAhead(app.audio.beatNow() || 0);
 		this.refresh();
 	}
 
@@ -127,12 +134,47 @@ export class PerformPanel {
 		const toggles = index < 0 ? [] : [toggle('m', 'mute'), toggle('s', 'solo')];
 		const meter = h('i', { class: 'meter' });
 		if (index >= 0) this.meters.set(index, meter);
-		const el = h('div', { class: `track${index < 0 ? ' all' : ''}`, style: { '--color': color ? `rgb(${color.map(Math.round).join()})` : 'var(--text)' } }, h('div', { class: 'who' }, meter, h('span', { class: 'name' }, name), ...toggles), slider('filter', true), slider('space'), slider('echo'));
+		const el = h('div', { class: `track${index < 0 ? ' all' : ''}`, style: { '--color': color ? `rgb(${color.map(Math.round).join()})` : 'var(--text)' } }, h('div', { class: 'who' }, meter, h('span', { class: 'name' }, name), ...toggles), slider('filter', true), slider('space'), slider('echo'), this.lane(index));
 		el.refresh = () => {
 			for (const t of toggles) t.refresh();
 			el.classList.toggle('silent', index >= 0 && !performance.heard(index));
 		};
 		return el;
+	}
+
+	// What a track does from now on: it comes from the right and is now at the left end.
+	// For all of them together, as tall as there is much going on.
+	lane(index) {
+		const { layers, form } = this.app.comp;
+		const { count } = form;
+		const flow = h('div', { class: 'flow' });
+		const heard = this.performance.layers;
+		// The song goes round, so its beginning stands once more behind its end.
+		const total = count + Math.ceil(AHEAD);
+		const at = (s) => `${((s / total) * 100).toFixed(3)}%`;
+		for (let s = 0; s < total; s++) {
+			const section = s % count;
+			const share = index < 0 ? heard.filter((x) => playsIn(x.layer, section)).length / Math.max(1, heard.length) : playsIn(layers[index], section) ? 1 : 0;
+			if (share) flow.append(h('i', { style: { left: at(s), width: at(1), height: `${Math.round(share * 100)}%` } }));
+			if (this.turns[section]) flow.append(h('b', { class: this.turns[section], style: { left: at(s) } }));
+		}
+		flow.style.width = `${(total / AHEAD) * 100}%`;
+		this.lanes.push({ flow, total, count });
+		return h('div', { class: 'lane', 'aria-hidden': 'true' }, flow);
+	}
+
+	// Moves the lanes to a beat of the song, and counts down to its next turn.
+	showAhead(beat) {
+		const { comp } = this.app;
+		const at = beat / (comp.form.bars * comp.meter);
+		for (const { flow, total, count } of this.lanes) flow.style.transform = `translate3d(${((-(at % count) / total) * 100).toFixed(4)}%, 0, 0)`;
+		const turn = nextTurn(comp, this.turns, beat);
+		const said = turn ? `${turn.kind} ${turn.bars} ${turn.beats}` : '';
+		if (said === this.said) return;
+		this.said = said;
+		this.tracksEl.classList.toggle('soon', turn?.bars === 1);
+		// A dot for every beat left of this bar.
+		this.coming.replaceChildren(...(turn ? [h('span', {}, turn.kind), h('strong', {}, String(turn.bars)), h('span', { class: 'beats' }, ...Array.from({ length: comp.meter }, (_, i) => h('i', { class: i < turn.beats ? 'left' : '' })))] : []));
 	}
 
 	refresh() {

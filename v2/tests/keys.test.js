@@ -2,7 +2,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Performance, drawSound, kindsOf, kindOf, withKind, withKnob, knobParam, knobValue, ENGINES, KNOB_IDS } from '../js/perform.js';
+import { Performance, drawSound, kindsOf, kindOf, withKind, withKnob, knobParam, knobValue, ENGINES, KNOB_IDS, turnsOf, nextTurn } from '../js/perform.js';
+import { generateComposition } from '../js/generate.js';
 import { INSTRUMENTS, toNorm, fromNorm } from '../js/instruments.js';
 import { Rng } from '../js/rng.js';
 
@@ -61,4 +62,30 @@ test('one turn of a knob is one step back, and an instrument comes back as it wa
 	for (let i = 0; i < 200; i++) p.newSound();
 	assert.ok(p.sounds.length <= 60 && p.sound === p.sounds[p.at]);
 	await null;
+});
+
+test('the countdown is right: the kick comes in with a drop and goes with a break', () => {
+	const seen = new Set();
+	for (let seed = 1; seed <= 80; seed++) {
+		const comp = generateComposition(seed, null, 48);
+		const { form, meter } = comp;
+		const turns = turnsOf(comp);
+		assert.ok(turns.some(Boolean), `song ${seed} turns somewhere`);
+		const kick = (s) => comp.layers.some((l) => l.engine === 'drums' && l.pattern.notes.some((x) => x[1] === 0) && (l.sections === -1 || (l.sections >> s) & 1));
+		const kicks = Array.from({ length: form.count }, (_, s) => kick(s));
+		for (let beat = 0; beat < form.bars * form.count * meter; beat += 0.5) {
+			const { kind, bars, beats } = nextTurn(comp, turns, beat);
+			seen.add(kind);
+			// Count it down: that many bars from the start of this one is where it happens.
+			const there = Math.floor(beat / meter) + bars;
+			assert.equal(there % form.bars, 0);
+			assert.ok(beats >= 1 && beats <= meter && beat + beats >= Math.floor(beat / meter + 1) * meter);
+			if (new Set(kicks).size < 2) continue;
+			const at = (there / form.bars) % form.count;
+			const before = (at + form.count - 1) % form.count;
+			assert.deepEqual([kicks[before], kicks[at]], kind === 'drop' ? [false, true] : [true, false]);
+			for (let s = Math.floor(beat / meter / form.bars); s < there / form.bars; s++) assert.equal(kicks[s % form.count], kicks[before], 'nothing is passed over');
+		}
+	}
+	assert.ok(seen.has('drop') && seen.has('break'));
 });

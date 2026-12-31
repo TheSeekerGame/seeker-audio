@@ -24,7 +24,7 @@ for (const [style, seed, base] of [['seeker', 5, 42], ['deep', 9, 48], ['techno'
 		ear.add(L, R);
 		const lufs = ear.db - 0.7;
 		// A song with a deep tide is quieter, and should be.
-		assert.ok(lufs > (comp.space.tide > 0.5 ? -16 : -13) && lufs < -5.5, `${lufs.toFixed(1)} LUFS`);
+		assert.ok(lufs > (comp.space.tide > 0.5 ? -17 : -14) && lufs < -6.5, `${lufs.toFixed(1)} LUFS`);
 		const mid = new Spectrum(SR);
 		const side = new Spectrum(SR);
 		mid.add(L.map((x, i) => (x + R[i]) / 2), new Float32Array(L.length));
@@ -56,7 +56,7 @@ test('stems cover every layer and line up', () => {
 	assert.ok(blob.size > names.length * seconds * SR * 5.5);
 });
 
-test('drops come out near -7 LUFS with their peaks at 0 dB', () => {
+test('drops come out near -8 LUFS with their peaks at 0 dB', () => {
 	const loud = [];
 	for (let seed = 1; seed <= 12; seed++) {
 		const comp = generateComposition(seed * 31, null, [48, 42, 36, 32][seed % 4]);
@@ -70,10 +70,10 @@ test('drops come out near -7 LUFS with their peaks at 0 dB', () => {
 		loud.push(ear.db - 0.7);
 		const peak = L.reduce((p, x, i) => Math.max(p, Math.abs(x), Math.abs(R[i])), 0);
 		assert.ok(peak <= CEILING + 1e-6 && peak > 0.98, `${seed}: peak ${peak}`);
-		assert.ok(loud.at(-1) > -9.7 && loud.at(-1) < -5.5, `${seed}: ${loud.at(-1).toFixed(1)} LUFS`);
+		assert.ok(loud.at(-1) > -10.2 && loud.at(-1) < -6.5, `${seed}: ${loud.at(-1).toFixed(1)} LUFS`);
 	}
 	loud.sort((a, b) => a - b);
-	assert.ok(Math.abs(loud[loud.length >> 1] + 7) < 0.7, `the usual drop: ${loud.map((x) => x.toFixed(1))}`);
+	assert.ok(Math.abs(loud[loud.length >> 1] + 8) < 0.7, `the usual drop: ${loud.map((x) => x.toFixed(1))}`);
 });
 
 test('nothing of the master is on the stems', async () => {

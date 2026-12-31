@@ -30,9 +30,9 @@ const LEVEL = -13;
 // How loud the loudest section comes out, in LUFS, and how much of its energy the clipper
 // may take for that, in dB: past it a song stays a little quieter rather than break up.
 // Without drums there is no drop to be loud.
-const LOUD = { drop: { lufs: -7, clipped: -20 }, bass: { lufs: -9, clipped: -24 }, calm: { lufs: -11, clipped: -30 } };
+const LOUD = { drop: { lufs: -8, clipped: -20 }, bass: { lufs: -10, clipped: -24 }, calm: { lufs: -12, clipped: -30 } };
 const MOST_DRIVE = 14;
-const USUAL_DRIVE = 2.5;
+const USUAL_DRIVE = 2.2;
 
 // Loudness of each role with the kick's peak near 0.68, in K-weighted dB. Drums and
 // bass keep the level they are made at.
