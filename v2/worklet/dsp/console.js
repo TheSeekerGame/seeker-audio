@@ -403,12 +403,12 @@ export class Console {
 				strip.retune();
 			}
 			strip.tail = song.sounding[index] ? this.sr * 6 : strip.tail - n;
+			// Before the effects, so that what they still ring with rings out as it was.
+			if (stage) stage.filter(index, L, R, layer.engine, n);
 			if (strip.fx.length || strip.tail > 0) {
 				for (const { unit } of strip.fx) unit.process(L, R, L, R, n);
 				strip.eq.process(L, R, n);
 			}
-
-			if (stage) stage.filter(index, L, R, layer.engine, n);
 
 			// Beds wait until everything in front of them is known.
 			if (mix.bed && !bedsReady) {

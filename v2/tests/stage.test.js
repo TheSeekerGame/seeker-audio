@@ -327,3 +327,25 @@ test('nothing waits for a drop that was not being built up to', () => {
 	assert.equal(cut.studio.console.stage.all.filter, 0);
 	assert.equal(cut.studio.console.stage.ends.length, 0);
 });
+
+test('the filter comes before the effects of a layer, so their tails ring out untouched', () => {
+	const found = Array.from({ length: 60 }, (_, i) => song(i + 1)).find(({ comp }) => comp.layers.some((l) => l.fx?.some((f) => f.type === 'smear') && l.sections === -1));
+	const index = found.comp.layers.findIndex((l) => l.fx?.some((f) => f.type === 'smear') && l.sections === -1);
+	const rough = (x) => x.reduce((sum, v, i) => sum + (i ? (v - x[i - 1]) ** 2 : 0), 0);
+	const into = { open: 0, held: 0 };
+	render(found, 6, (st, b) => {
+		const { unit } = st.console.strips[index].fx[0];
+		if (!unit.watched) {
+			const { process } = unit;
+			unit.watched = true;
+			unit.process = function (L, ...rest) {
+				if (st.block > 700 && st.block < 1100) into.open += rough(L);
+				if (st.block > 1250 && st.block < 1650) into.held += rough(L);
+				return process.call(this, L, ...rest);
+			};
+		}
+		st.block = b;
+		if (b === 1200) st.handle({ type: 'stage', index, filter: -1 });
+	});
+	assert.ok(into.open > 0 && into.held < into.open * 0.01, `${into.held} of ${into.open} reaches the effect`);
+});

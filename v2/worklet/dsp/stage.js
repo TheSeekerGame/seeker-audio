@@ -6,7 +6,7 @@
 //              room for itself.
 //   filters    One slider for each layer and one for all of them: to the left the highs
 //              go, to the right the lows, and in the middle nothing at all happens to
-//              the sound, sample for sample.
+//              the sound, sample for sample. It is the first thing in a layer's chain.
 //   throws     More of a layer into the space and the echo, for as long as it is held, and
 //              without its lows.
 //   the keys   An instrument of its own, played by hand. It is no layer: it is never
@@ -401,7 +401,7 @@ export class Stage {
 		});
 	}
 
-	// The layer as it is before its fader.
+	// The layer as its instrument plays it, before its effects.
 	filter(index, L, R, engine, n) {
 		const { main, hall } = this.places[index];
 		main.process(L, R, n);
