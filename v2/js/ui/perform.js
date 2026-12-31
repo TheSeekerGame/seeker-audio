@@ -2,9 +2,10 @@
 // solo, and three sliders that work only while they are held. The listening view puts the
 // keys and the tracks at the sides of the web, or, on a phone, one behind the other.
 
-import { h, iconEl } from './dom.js';
+import { h, iconEl, svg, INSTRUMENT_ICONS } from './dom.js';
 import { draggable } from './drag.js';
-import { keysOf, ROWS, COLUMNS } from '../perform.js';
+import { Knob } from './knob.js';
+import { keysOf, kindsOf, kindOf, knobParam, knobValue, ENGINES, KNOB_IDS, ROWS, COLUMNS } from '../perform.js';
 import { indexRatio, ratioLabel } from '../tuning.js';
 import { INSTRUMENTS } from '../instruments.js';
 
@@ -54,18 +55,24 @@ function holdSlider({ label, both = false, onChange }) {
 const nameOf = (layer) => (layer.engine === 'drums' && !layer.pattern.notes.some((x) => x[1] === 0) ? 'tops' : INSTRUMENTS[layer.engine].name);
 
 export class PerformPanel {
-	constructor(app, performance, { colors }) {
+	constructor(app, performance, { colors, openSound }) {
 		this.app = app;
 		this.performance = performance;
 		this.colors = colors;
 		this.pads = h('div', { class: 'pads' });
-		this.name = h('span', { class: 'name' });
+		// On a phone it opens the sound; elsewhere that is in sight already.
+		this.name = h('button', { class: 'name', title: 'change the sound', onclick: openSound });
 		const button = (icon, title, onclick) => h('button', { class: 'btn small icon', title, 'aria-label': title, onclick }, icon === '✦' ? '✦' : iconEl(icon));
 		this.back = button('left', 'the sound before', () => (performance.stepSound(-1), this.refresh()));
 		this.on = button('right', 'the sound after', () => (performance.stepSound(1), this.refresh()));
 		this.roll = button('✦', 'another sound', () => (performance.newSound(), this.refresh()));
-		this.level = h('input', { type: 'range', class: 'level', min: '0', max: '1', step: '0.01', value: String(performance.level), title: 'level of the keys', 'aria-label': 'level of the keys', oninput: () => this.setLevel() });
-		this.keysEl = h('section', { class: 'perform-keys', 'aria-label': 'keys' }, this.pads, h('div', { class: 'under' }, this.back, this.name, this.on, this.roll, this.level));
+		this.level = h('input', { type: 'range', class: 'level', min: '0', max: '1', step: '0.01', value: String(performance.level), title: 'level of the keys', 'aria-label': 'level of the keys', oninput: () => this.setLevel(), onchange: () => this.level.blur() });
+		this.soundEl = h('div', { class: 'sound' });
+		this.keysEl = h('section', { class: 'perform-keys', 'aria-label': 'keys' }, this.soundEl, h('div', { class: 'board' }, this.pads, h('div', { class: 'under' }, this.back, this.name, this.on, this.roll, this.level)));
+		this.instruments = new Map(ENGINES.map((id) => [id, h('button', { class: 'instrument', title: INSTRUMENTS[id].about, onclick: () => (performance.choose(id), this.refresh()) }, svg(INSTRUMENT_ICONS[id]), h('span', {}, INSTRUMENTS[id].name))]));
+		this.kinds = h('div', { class: 'seg kinds', role: 'group', 'aria-label': 'kind' });
+		this.knobs = h('div', { class: 'knobs' });
+		this.soundEl.append(h('div', { class: 'instruments' }, ...this.instruments.values()), this.kinds, this.knobs);
 		this.tracksEl = h('section', { class: 'perform-tracks', 'aria-label': 'tracks' });
 		// What each finger, mouse, or letter holds down: → [key, the element, its number].
 		this.held = new Map();
@@ -135,6 +142,39 @@ export class PerformPanel {
 		this.back.disabled = at <= 0;
 		this.on.disabled = at >= sounds.length - 1;
 		for (const row of this.rows || []) row.refresh();
+		if (sound) this.showSound(sound);
+	}
+
+	// The instrument in use, its kinds, and the knobs where they stand.
+	showSound(sound) {
+		const { performance } = this;
+		if (this.shown !== sound.engine) {
+			this.shown = sound.engine;
+			for (const [id, el] of this.instruments) {
+				el.classList.toggle('on', id === sound.engine);
+				el.setAttribute('aria-pressed', String(id === sound.engine));
+			}
+			this.kinds.replaceChildren(...kindsOf(sound.engine).map((kind) => h('button', { onclick: () => (performance.chooseKind(kind), this.refresh()) }, kind)));
+			this.turners = KNOB_IDS.map((id) => {
+				const knob = new Knob({
+					param: knobParam(sound.engine, id),
+					value: knobValue(sound, id),
+					onInput: (value) => performance.turn(id, value),
+					onCommit: () => {
+						performance.turned();
+						this.refresh();
+					},
+				});
+				return { id, knob };
+			});
+			this.knobs.replaceChildren(...this.turners.map((x) => x.knob.el));
+		}
+		const kind = kindOf(sound);
+		for (const el of this.kinds.children) {
+			el.classList.toggle('on', el.textContent === kind);
+			el.setAttribute('aria-pressed', String(el.textContent === kind));
+		}
+		for (const { id, knob } of this.turners) knob.setValue(knobValue(sound, id));
 	}
 
 	showLevels(levels) {

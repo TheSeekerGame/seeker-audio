@@ -2865,6 +2865,13 @@ a.menu-item {
 	gap: 14px;
 }
 
+.board {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	min-width: 0;
+}
+
 .pads {
 	display: grid;
 	grid-template-columns: repeat(6, 1fr);
@@ -2949,6 +2956,68 @@ a.menu-item {
 	flex: 1;
 	min-width: 40px;
 	margin-left: 10px;
+}
+
+/* The sound under the keys: which instrument, of what kind, and six knobs. */
+.sound {
+	order: 2;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 4px 3px 0;
+}
+
+.sound .instruments {
+	display: grid;
+	/* The first holds the longest name. */
+	grid-template-columns: 1.25fr 1fr 1fr 1fr;
+	padding: 0;
+	border: 0;
+}
+
+.sound .instrument {
+	flex-direction: row;
+	justify-content: center;
+	gap: 6px;
+	width: auto;
+	height: 36px;
+	min-width: 0;
+	padding: 0 2px;
+	border-radius: 10px;
+	font-size: 11.5px;
+}
+
+.sound .instrument svg {
+	flex: none;
+	width: 15px;
+	height: 15px;
+}
+
+.sound .kinds {
+	display: flex;
+}
+
+.sound .kinds button {
+	flex: 1 1 auto;
+	height: 28px;
+	padding: 0 4px;
+}
+
+.sound .kinds button.on {
+	background: var(--raise);
+	color: var(--text);
+	box-shadow: inset 0 0 0 1px var(--line-3);
+}
+
+.sound .knobs {
+	display: grid;
+	grid-template-columns: repeat(6, 1fr);
+	gap: 0;
+}
+
+.sound .knob {
+	width: auto;
+	min-width: 0;
 }
 
 .perform-tracks {
@@ -3099,6 +3168,18 @@ a.menu-item {
 	transition: none;
 }
 
+/* Wide enough for the instruments to be in sight: no need to name the one in use. */
+@media (min-width: 981px) and (min-aspect-ratio: 1/1) and (min-height: 681px) {
+	.perform-keys .under .name {
+		display: none;
+	}
+
+	.pads {
+		align-self: center;
+		width: min(100%, (100dvh - 440px) * 1.5);
+	}
+}
+
 @media (hover: none) {
 	.pad b {
 		display: none;
@@ -3119,8 +3200,21 @@ a.menu-item {
 	.listen.performing footer > :not(.dock),
 	.listen.performing[data-part='keys'] .perform-tracks,
 	.listen.performing[data-part='tracks'] .perform-keys,
-	.listen.performing[data-part='tracks'] .web {
+	.listen.performing[data-part='tracks'] .web,
+	.listen.performing[data-part='sound'] .perform-tracks,
+	.listen.performing[data-part='sound'] .web,
+	.listen.performing[data-part='keys'] .sound {
 		display: none;
+	}
+
+	/* In place of the web, so that the keys stay where they are. */
+	.listen.performing[data-part='sound'] .perform-keys {
+		flex: 1;
+	}
+
+	.sound {
+		order: 0;
+		margin: auto 0 clamp(6px, 3.4dvh, 40px);
 	}
 
 	.listen.performing .web {
@@ -3182,8 +3276,8 @@ a.menu-item {
 	}
 }
 
-/* A phone on its side: keys left, tracks right, and no web. */
-@media (max-height: 560px) and (min-aspect-ratio: 1/1) {
+/* A phone on its side, or a low window: keys left, tracks or sound right, and no web. */
+@media (max-height: 680px) and (min-aspect-ratio: 1/1) {
 	.listen.performing {
 		display: grid;
 		grid-template-columns: min(52vw, (100dvh - 74px) * 1.5) minmax(0, 1fr);
@@ -3196,20 +3290,56 @@ a.menu-item {
 	.listen.performing[data-part] .web,
 	.listen.performing header,
 	.listen.performing footer > :not(.dock),
-	.listen.performing .dock .tabs {
+	.listen.performing .dock [data-for='keys'] {
 		display: none;
 	}
 
-	.listen.performing[data-part] .perform-keys,
-	.listen.performing[data-part] .perform-tracks {
+	/* The keys are always there; beside them the tracks or the sound. */
+	.listen.performing[data-part='keys'] .dock [data-for='tracks'] {
+		background: var(--white);
+		color: var(--inverse);
+	}
+
+	.listen.performing[data-part] .perform-keys {
+		display: contents;
+	}
+
+	.board {
+		grid-area: left;
+		align-self: center;
+		gap: 6px;
+	}
+
+	.listen.performing .sound {
+		grid-area: right;
+		align-self: center;
+		margin: 0;
+	}
+
+	.listen.performing[data-part='keys'] .perform-tracks,
+	.listen.performing[data-part='tracks'] .perform-tracks {
 		display: flex;
 		width: 100%;
 		max-width: none;
 		max-height: 100%;
 	}
 
-	.perform-keys {
-		gap: 6px;
+	.listen.performing[data-part='keys'] .sound,
+	.listen.performing[data-part='tracks'] .sound,
+	.listen.performing[data-part='sound'] .perform-tracks {
+		display: none;
+	}
+
+	.dock .btn.icon,
+	.dock .tabs {
+		display: inline-flex;
+	}
+
+	.dock .tabs button {
+		flex: 1;
+		height: 32px;
+		padding: 0 14px;
+		font-size: 13px;
 	}
 
 	.perform-tracks {
@@ -3251,5 +3381,12 @@ a.menu-item {
 
 	.listen.performing .dock {
 		width: auto;
+	}
+}
+
+/* The names alone, where there is no room for the pictures. */
+@media (max-height: 680px) and (min-aspect-ratio: 1/1) and (max-width: 780px) {
+	.sound .instrument svg {
+		display: none;
 	}
 }

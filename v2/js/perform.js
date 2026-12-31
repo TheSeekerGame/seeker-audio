@@ -26,8 +26,73 @@ const SOUNDS = {
 	felt: { gain: 1, weight: 1, space: 0.5, echo: 0.3, params: { prepared: ['open', 'node 2', 'node 3', 'bolt'], color: [0.1, 0.45], decay: [1.6, 5], hammer: [0.05, 0.4], felt: [0.2, 0.7], strings: [0.2, 0.6], age: [0.2, 0.7], ring: [0, 0.4], width: [0.4, 0.8] } },
 };
 
-export function drawSound(rng, not = null) {
-	const engine = rng.weighted(Object.entries(SOUNDS).filter(([id]) => id !== not).map(([id, s]) => [id, s.weight]));
+// The instruments to choose from, and the kinds each comes in. Wind has no such choice of
+// its own, so three places between its knobs stand for one.
+export const ENGINES = Object.keys(SOUNDS);
+const KIND = { strand: 'tone', pad: 'interval', line: 'voice', overtones: 'family', matter: 'material', bloom: 'order', felt: 'prepared' };
+const WINDS = { flute: { purity: 0.78, reed: 0, noise: 0.2 }, reed: { purity: 0.7, reed: 0.5, noise: 0.15 }, breath: { purity: 0.42, reed: 0.1, noise: 0.45 } };
+
+export const kindsOf = (engine) => (engine === 'wind' ? Object.keys(WINDS) : SOUNDS[engine].params[KIND[engine]]);
+
+export function kindOf({ engine, params }) {
+	if (engine !== 'wind') return params[KIND[engine]];
+	const far = (name) => Object.entries(WINDS[name]).reduce((sum, [id, x]) => sum + (params[id] - x) ** 2, 0);
+	return Object.keys(WINDS).reduce((a, b) => (far(b) < far(a) ? b : a));
+}
+
+// The same six knobs whatever the instrument; each turns what comes closest to it there.
+const KNOBS = {
+	bright: { strand: 'color', pad: 'cutoff', line: 'color', wind: 'tone', overtones: 'tone', matter: 'color', bloom: 'tone', felt: 'color' },
+	motion: { strand: 'motion', pad: 'motion', line: 'vibrato', wind: 'vibrato', overtones: 'motion', matter: 'motion', bloom: 'motion', felt: 'strings' },
+	swell: { strand: 'attack', pad: 'attack', line: 'attack', wind: 'attack', overtones: 'attack', matter: 'attack', bloom: 'open', felt: 'felt' },
+	fade: { strand: 'release', pad: 'release', line: 'release', wind: 'release', overtones: 'release', matter: 'release', bloom: 'release', felt: 'decay' },
+};
+// Longer than this a key would no longer answer the finger, or never be done.
+const LONGEST = { swell: 1.5, fade: 10 };
+// Darker than this there is nothing left to hear.
+const DARKEST = { pad: 0.14 };
+
+export const KNOB_IDS = [...Object.keys(KNOBS), 'space', 'echo'];
+
+// What a knob is for this instrument, as ui/knob.js takes it.
+export function knobParam(engine, id) {
+	if (!KNOBS[id]) return { id, label: id, min: 0, max: 1, default: SOUNDS[engine][id] };
+	const param = INSTRUMENTS[engine].params.find((x) => x.id === KNOBS[id][engine]);
+	const max = param.unit === 's' && LONGEST[id] ? Math.min(param.max, LONGEST[id]) : param.max;
+	const min = (id === 'bright' && DARKEST[engine]) || param.min;
+	const range = SOUNDS[engine].params[param.id];
+	return { ...param, label: id, min, max, default: param.curve === 'exp' ? Math.sqrt(range[0] * range[1]) : (range[0] + range[1]) / 2 };
+}
+
+export const knobValue = (sound, id) => (KNOBS[id] ? sound.params[KNOBS[id][sound.engine]] : sound[id]);
+
+// The same sound with one knob elsewhere, or as another of its kinds.
+export function withKnob(sound, id, value) {
+	return KNOBS[id] ? { ...sound, params: { ...sound.params, [KNOBS[id][sound.engine]]: value } } : { ...sound, [id]: value };
+}
+
+export function withKind(sound, kind) {
+	return { ...sound, params: { ...sound.params, ...(sound.engine === 'wind' ? WINDS[kind] : { [KIND[sound.engine]]: kind }) } };
+}
+
+// What a sound's level is measured on. One made slow, short, or dark by hand is meant to be
+// less there at first: it is not made louder for that.
+export function toWeigh(sound) {
+	const params = { ...sound.params };
+	const range = (id) => SOUNDS[sound.engine].params[KNOBS[id][sound.engine]];
+	const limit = (id, f, x) => {
+		const param = KNOBS[id][sound.engine];
+		params[param] = f(params[param], x);
+	};
+	limit('swell', Math.min, range('swell')[1]);
+	limit('fade', Math.max, range('fade')[0]);
+	limit('bright', Math.max, range('bright')[0]);
+	return { engine: sound.engine, params };
+}
+
+// A sound at random: any instrument but `not`, or the one asked for.
+export function drawSound(rng, not = null, only = null) {
+	const engine = only || rng.weighted(Object.entries(SOUNDS).filter(([id]) => id !== not).map(([id, s]) => [id, s.weight]));
 	const { params: ranges, space, echo, gain } = SOUNDS[engine];
 	const params = {};
 	for (const param of INSTRUMENTS[engine].params) {
@@ -78,7 +143,8 @@ export class Performance {
 	constructor(app) {
 		this.app = app;
 		this.active = false;
-		// Sounds found so far, and which of them is under the keys.
+		// Every sound there has been, each turn of a knob one of them, and which is under the
+		// keys: a way back from anything.
 		this.sounds = [];
 		this.at = -1;
 		this.level = 0.8;
@@ -146,18 +212,27 @@ export class Performance {
 		this.sendSound();
 	}
 
-	// Another instrument under the keys. It can be played at once; its exact level follows
-	// when it has been measured.
-	newSound() {
-		const sound = drawSound(new Rng(), this.sound?.engine);
+	// Puts a sound under the keys. It can be played at once; its exact level follows when it
+	// has been measured.
+	add(sound) {
+		this.turning = null;
 		this.sounds.splice(++this.at, 0, sound);
 		if (this.sounds.length > 60) {
-			this.sounds.shift();
-			this.at--;
+			// The oldest goes, or the newest when that one is in use.
+			if (this.at > 0) {
+				this.sounds.shift();
+				this.at--;
+			} else this.sounds.pop();
 		}
 		if (this.active) this.sendSound();
-		this.app.mixer.weighKeys(sound).then(
+		this.weigh(sound);
+	}
+
+	weigh(sound) {
+		this.app.mixer.weighKeys(toWeigh(sound)).then(
 			(level) => {
+				// Still being turned: it is measured again at the end of that.
+				if (sound === this.turning) return;
 				Object.assign(sound, level);
 				if (this.active && this.sound === sound) this.sendSound();
 			},
@@ -165,8 +240,40 @@ export class Performance {
 		);
 	}
 
+	newSound() {
+		this.add(drawSound(new Rng(), this.sound?.engine));
+	}
+
+	// The instrument asked for as it was last left; asked for again, another of its sounds.
+	choose(engine) {
+		const last = engine === this.sound?.engine ? null : this.sounds.findLast((x) => x.engine === engine);
+		this.add(last ? { ...last, params: { ...last.params } } : drawSound(new Rng(), null, engine));
+	}
+
+	chooseKind(kind) {
+		if (kindOf(this.sound) !== kind) this.add(withKind(this.sound, kind));
+	}
+
+	// A knob on its way: one sound for the whole turn, heard as it goes. It is measured when
+	// it comes to rest.
+	turn(id, value) {
+		if (!this.turning) {
+			this.add({ ...this.sound, params: { ...this.sound.params } });
+			this.turning = this.sound;
+		}
+		Object.assign(this.turning, withKnob(this.turning, id, value));
+		this.sendSound();
+	}
+
+	turned() {
+		const sound = this.turning;
+		this.turning = null;
+		if (sound) this.weigh(sound);
+	}
+
 	stepSound(dir) {
 		if (!this.sounds[this.at + dir]) return;
+		this.turning = null;
 		this.at += dir;
 		this.sendSound();
 	}

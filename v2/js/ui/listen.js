@@ -70,7 +70,7 @@ export class Listen {
 		// While performing: play where the web is out of sight, what a phone shows, and the
 		// way back.
 		this.play = h('button', { class: 'btn icon', onclick: () => app.togglePlay() });
-		this.tabs = ['keys', 'tracks'].map((id) => h('button', { onclick: () => this.showPart(id) }, id));
+		this.tabs = ['keys', 'sound', 'tracks'].map((id) => h('button', { 'data-for': id, onclick: () => this.showPart(id) }, id));
 		this.dock = h('div', { class: 'dock' }, this.play, h('div', { class: 'seg tabs' }, ...this.tabs), h('button', { class: 'btn done', title: 'everything back as it was (esc)', onclick: () => this.stopPerforming() }, 'done'));
 		this.performance = new Performance(app);
 		this.panel = null;
@@ -135,7 +135,7 @@ export class Listen {
 	async startPerforming() {
 		const { app, performance } = this;
 		if (performance.active) return;
-		this.panel ||= new PerformPanel(app, performance, { colors: COLORS });
+		this.panel ||= new PerformPanel(app, performance, { colors: COLORS, openSound: () => this.showPart('sound') });
 		this.panel.enter();
 		this.el.append(this.panel.keysEl, this.panel.tracksEl);
 		this.el.classList.add('performing');
