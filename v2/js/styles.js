@@ -609,6 +609,28 @@ export const RUNS = {
 // Songs without one that still stand on two basses.
 export const NOCTURNES = 0.14;
 
+// From version 9 on nothing of this comes as a set. A line, the nocturne harmony, a bass
+// that moves under a chord, and the newer kits and basses are each drawn alone, so a line
+// is heard over every harmony and every harmony in many sounds.
+export const LINE_KINDS = E(['line', 7], ['weave', 1.6], ['spark', 0.8]);
+export const APART = { nocturne: 0.15, moving: 0.34, beaten: 0.5 };
+// How a bass moves under a chord that stays, by the light of the song.
+export const MOVES = {
+	dark: E([[1, 1, 3, 3], 2], [[1, 1, 7, 7], 1.5], [[1, 1, 1, 7], 1], [[1, 3], 0.7]),
+	open: E([[1, 1, 3, 3], 2], [[1, 1, 7, 7], 2], [[1, 7, 3, 3], 1], [[1, 1, 1, 7], 1]),
+	amber: E([[1, 1, 3, 3], 3], [[1, 1, 1, 3], 1], [[1, 1, 9, 9], 0.7]),
+	clear: E([[1, 1, 3, 3], 2], [[1, 1, 9, 9], 2], [[1, 9, 3, 3], 1], [[1, 3], 0.7]),
+};
+export const LINE_WAVES = { wave: E(['saw', 4], ['hollow', 2], ['glass', 1.6], ['soft', 1.6]) };
+// The tempers since then: the saws may play a bed in any of them, and rarely do in one.
+export const TEMPERS_NOW = Object.fromEntries(
+	Object.entries(TEMPERS).map(([id, t]) => {
+		const chords = id === 'nocturne' ? E(['strand', 5], ['drift', 2.5], ['pad', 1.5], ['matter', 1.5], ['spectra', 1.5], ['saws', 1.3]) : [...t.engines.chords, ['saws', 0.9]];
+		const drone = id === 'nocturne' ? E(['strand', 4], ['spectra', 2.5], ['matter', 1.5], ['saws', 0.7]) : t.engines.drone;
+		return [id, { ...t, engines: { ...t.engines, chords, drone } }];
+	}),
+);
+
 // What came after the styles were written: kits, grooves, and basses. A song from before
 // them must not know, so they are kept apart. `beaten` is how often a song may use them.
 const NEWER = {

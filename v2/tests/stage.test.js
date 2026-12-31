@@ -16,10 +16,12 @@ import { Rng } from '../js/rng.js';
 const SR = 48000;
 const B = 128;
 
+// Always the same songs, whatever the newest generator makes of these seeds.
+const VERSION = 8;
 const songs = new Map();
 function song(seed) {
 	if (!songs.has(seed)) {
-		const comp = generateComposition(seed, null, 48);
+		const comp = generateComposition(seed, null, 48, VERSION);
 		songs.set(seed, { comp, sources: new Map(neededSources(comp).map((id) => [id, makeSource(id, SR)])) });
 	}
 	return songs.get(seed);

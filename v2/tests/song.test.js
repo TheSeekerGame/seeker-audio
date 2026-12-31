@@ -4,7 +4,9 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { generateComposition, generatePattern, evolvePattern, STYLE_ORDER, STYLES } from '../js/generate.js';
+import { generateComposition, generatePattern, evolvePattern, letHarmonyMove, STYLE_ORDER, STYLES } from '../js/generate.js';
+import { movesIn, writtenOut } from '../js/patterns.js';
+import { shadows } from '../js/notes.js';
 import { Rng } from '../js/rng.js';
 import { encode, encodeStored, decode, EarlierLink } from '../js/share.js';
 import { changeBase, cleanComposition, clone } from '../js/state.js';
@@ -137,7 +139,7 @@ test('links from the first SEEKER are recognized and left to it', async () => {
 	await assert.rejects(decode(old), EarlierLink);
 });
 
-test('links of version 7 bring back the same songs', async () => {
+test('links of versions 7 and 8 bring back the same songs', async () => {
 	for (const [link, hash] of [
 		['g7.x.ab.ue7h', '535e0c407d08'],
 		['g7.0-36.2g.0r8f', '6e34dcaa79e5'],
@@ -147,6 +149,14 @@ test('links of version 7 bring back the same songs', async () => {
 		['g7.11-42.1g.2ewc', '21ed7323a69d'],
 		['g7.2.7.ydri', 'ca07c9c29e65'],
 		['g7.6-32.hs.slhg', '47519d8b4f72'],
+		['g8.3.1kj.76wg', '979ae7cd0ce2'],
+		['g8.10.1kj.hr5v', '64f744d2329c'],
+		['g8.2.1km.rry1', '3acfbcd4b519'],
+		['g8.1.1kp.p6c5', 'feadbfe54f9a'],
+		['g8.4.1mn.jp2m', '29144a995446'],
+		['g8.x-42.ab.74k1', '74b8786c4419'],
+		['g8.11-36.2i.5boj', '65e6b98f456d'],
+		['g8.10-32.c.oz6i', '7ca75dc94dfa'],
 	]) {
 		const c = await decode(link);
 		assert.ok(!c.outdated, link);
@@ -191,14 +201,117 @@ test('a line runs through a share of the songs, over a bass that moves without i
 		// With its echo it leaves little out.
 		const heard = new Set(pattern.notes.flatMap((x) => [0, 2, 4].map((d) => (x[0] + d) % pattern.length)));
 		filled += heard.size / pattern.length;
-		if (c.harmony.length < 2) continue;
-		moving++;
-		for (const l of c.layers) if (l.engine !== 'drums') assert.equal(l.follow, l.role === 'bass', `${style} ${l.role}`);
+		const bass = c.layers.find((l) => l.role === 'bass');
+		if (bass && movesIn(bass.pattern, c.meter, n)) moving++;
 	}
 	assert.ok(filled / lines > 0.84, `${filled / lines}`);
-	assert.ok(moving / lines > 0.3, `${moving} of ${lines}`);
+	assert.ok(moving / lines > 0.2, `${moving} of ${lines}`);
 	assert.ok(often.house > 0.4 && often.techno > 0.35, JSON.stringify(often));
 	assert.ok(often.seeker < 0.35 && often.ambient < 0.45, JSON.stringify(often));
+});
+
+test('the harmony is left to the listener: what a surprise plays is in its notes', () => {
+	for (let i = 0; i < 420; i++) {
+		const c = generateComposition(i * 37 + 5, STYLE_ORDER[i % STYLE_ORDER.length], BASES[i % 4]);
+		assert.deepEqual(c.harmony, [0]);
+		assert.ok(c.layers.every((l) => !l.follow));
+	}
+	// Written out, a pattern under a harmony sounds as it did: every sixteenth, as the engine reads it.
+	const rng = new Rng(5);
+	const heard = ({ rate, length, notes }, moves, beats) => {
+		const out = new Set();
+		for (let from = 0; from / rate < beats; from += length)
+			for (const [s, row, len] of notes) {
+				const at = (from + s) / rate;
+				for (let t = at; at < beats && t < Math.min(beats, at + len / rate) - 1e-9; t += 0.25) out.add(`${t.toFixed(2)} ${row + moves[Math.floor(at / 4 + 1e-9) % moves.length]}`);
+			}
+		return [...out].sort();
+	};
+	for (let i = 0; i < 300; i++) {
+		const moves = Array.from({ length: rng.pick([1, 2, 4]) }, () => rng.int(-3, 3));
+		const rate = rng.pick([1, 2, 4]);
+		const length = 4 * rate * rng.pick([1, 2]);
+		const notes = Array.from({ length }, (_, s) => [s, rng.int(0, 4), 1, 0.8, 1]).filter(() => rng.chance(0.5));
+		if (!notes.length) continue;
+		const written = writtenOut({ rate, length, notes }, moves, 4);
+		assert.ok(written.length <= 64);
+		assert.deepEqual(heard(written, [0], moves.length * 4), heard({ rate, length, notes }, moves, moves.length * 4));
+	}
+	// Two bars on one tone and two on another are two notes.
+	assert.deepEqual(writtenOut({ rate: 4, length: 16, notes: [[0, 0, 16, 0.9, 1]] }, [0, 0, 2, 2], 4), { rate: 1, length: 16, notes: [[0, 0, 8, 0.9, 1], [8, 2, 8, 0.9, 1]] });
+});
+
+test('a line, the harmony under it, and the newer kits and basses do not come as a set', () => {
+	const count = { all: 0, line: 0, nocturne: 0, both: 0, whole: 0 };
+	const beds = new Set();
+	for (let i = 0; i < 1600; i++) {
+		const c = generateComposition(i * 31 + 7, STYLE_ORDER[i % STYLE_ORDER.length], BASES[i % 4]);
+		const line = c.layers.some((l) => l.role === 'arp');
+		const nocturne = c.mood === 'nocturne';
+		count.all++;
+		if (line) count.line++;
+		if (nocturne) count.nocturne++;
+		if (nocturne) for (const l of c.layers) if (l.role === 'chords') beds.add(l.engine);
+		if (!line || !nocturne) continue;
+		count.both++;
+		if (c.layers.some((l) => l.params.style === 'tunnel' || l.params.model === 'haze')) count.whole++;
+	}
+	const [alone, together] = [count.nocturne / count.all, count.both / count.line];
+	assert.ok(Math.abs(alone - together) < 0.06, `${alone} of all, ${together} of those with a line`);
+	assert.ok(count.whole / count.line < 0.08, JSON.stringify(count));
+	assert.ok(beds.size > 4, [...beds].join());
+});
+
+test('a new bass or line keeps to what the bass stood on, and a harmony by hand is heard', () => {
+	let kept = 0;
+	for (let i = 0; i < 300; i++) {
+		const c = generateComposition(i * 91 + 4, 'techno', 48);
+		const bass = c.layers.find((l) => l.role === 'bass');
+		const moves = bass && movesIn(bass.pattern, c.meter, c.palette.length);
+		if (!moves) continue;
+		kept++;
+		const next = generatePattern(c, bass, new Rng(i));
+		assert.ok(new Set(next.notes.map((x) => x[1])).size > 1);
+		assert.equal(next.length / next.rate / c.meter % 1, 0);
+	}
+	assert.ok(kept > 40, `${kept}`);
+	const c = generateComposition(4, 'house', 48);
+	letHarmonyMove(c);
+	assert.ok(c.layers.every((l) => !l.follow));
+	c.harmony = [0, 1];
+	letHarmonyMove(c);
+	assert.deepEqual(c.layers.filter((l) => l.follow).map((l) => l.role), ['bass']);
+});
+
+test('shadows show every row a harmony takes a note to', () => {
+	const bar = { rate: 4, length: 16, notes: [[0, 2, 16, 0.8, 1]] };
+	assert.deepEqual(shadows(bar, [0], 4), []);
+	const [one] = shadows(bar, [0, 0, 3, -1], 4);
+	assert.deepEqual(one.shifts, [0, 3, -1]);
+	assert.deepEqual([0, 1, 2, 3, 4].map(one.now), [0, 0, 3, -1, 0]);
+	// A loop as long as the harmony has one place for each note.
+	const long = shadows({ rate: 1, length: 8, notes: [[0, 0, 4, 0.8, 1], [4, 0, 4, 0.8, 1]] }, [0, 5], 4);
+	assert.deepEqual(long.map((x) => x.shifts), [[0], [5]]);
+});
+
+test('no two lines tell the same tune', () => {
+	const tunes = new Map();
+	const whole = new Set();
+	let lines = 0;
+	for (let i = 0; i < 700; i++) {
+		const c = generateComposition(i * 41 + 9, 'techno', 48);
+		const line = c.layers.find((l) => l.role === 'arp');
+		if (!line) continue;
+		lines++;
+		const { notes, length } = line.pattern;
+		const low = Math.min(...notes.map((x) => x[1]));
+		const tune = `${length} ${notes.map((x) => x[1] - low).join()}`;
+		tunes.set(tune, (tunes.get(tune) || 0) + 1);
+		whole.add(`${length} ${notes.map((x) => `${x[0]}:${x[1] - low}`).join()}`);
+		assert.ok(notes.length >= 4 && notes.every((x) => x[0] < length), tune);
+	}
+	assert.ok(lines > 300 && tunes.size / lines > 0.8, `${tunes.size} of ${lines}`);
+	assert.ok(whole.size / lines > 0.98, `${whole.size} of ${lines}`);
 });
 
 test('a surprise is sparse, and nothing in it is struck', () => {

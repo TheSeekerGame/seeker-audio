@@ -8,7 +8,7 @@
 
 import { h, iconEl } from './dom.js';
 import { draggable, under } from './drag.js';
-import { keyOf, moveNotes, removeNotes, repeatNotes, rollNotes, reach } from '../notes.js';
+import { keyOf, moveNotes, removeNotes, repeatNotes, rollNotes, reach, shadows } from '../notes.js';
 import { indexRatio, ratioLabel, splitIndex, indexFrequency } from '../tuning.js';
 import { LAYER_COLORS, isDrums } from '../state.js';
 import { DRUM_ROWS, rowNames } from '../instruments.js';
@@ -39,6 +39,8 @@ export class Grid {
 		// picked at each of the last states of the pattern, so undo brings that back too.
 		this.picked = new Set();
 		this.box = null;
+		// Which pass through the loop is playing, for a layer the harmony moves.
+		this.pass = null;
 		this.known = new Map();
 		this.bar = h('div', { class: 'pick-bar' });
 		this.bind();
@@ -79,14 +81,21 @@ export class Grid {
 		const notes = layer.pattern.notes;
 		let low = 0;
 		if (notes.length) {
-			const min = Math.min(...notes.map((x) => x[1]));
-			const max = Math.max(...notes.map((x) => x[1]));
+			const all = [...notes.map((x) => x[1]), ...this.moved(layer).flatMap((x) => x.shifts.map((s) => x.note[1] + s))];
+			const min = Math.min(...all);
+			const max = Math.max(...all);
 			low = Math.round((min + max) / 2 - rows / 2);
 			low = Math.min(low, min);
 			if (low + rows - 1 < max) low = max - rows + 1;
 		} else low = -1;
 		this.views.set(layer.id, low);
 		return low;
+	}
+
+	// Where the harmony takes this layer's notes.
+	moved(layer) {
+		const { harmony, meter } = this.app.comp;
+		return layer.follow && !isDrums(layer) ? shadows(layer.pattern, harmony, meter) : [];
 	}
 
 	rowToY(g, row) {
@@ -101,7 +110,7 @@ export class Grid {
 		this.follow(layer);
 		const rect = this.el.getBoundingClientRect();
 		const comp = this.app.comp;
-		const key = JSON.stringify([layer.id, layer.pattern, layer.octave, layer.color, comp.palette, comp.root, comp.base, comp.meter, this.views.get(layer.id), rect.width, rect.height, layer.engine, layer.params.style, layer.params.kit, this.mode, [...this.picked], this.box]);
+		const key = JSON.stringify([layer.id, layer.pattern, layer.octave, layer.color, comp.palette, comp.root, comp.base, comp.meter, this.views.get(layer.id), rect.width, rect.height, layer.engine, layer.params.style, layer.params.kit, this.mode, [...this.picked], this.box, layer.follow ? [comp.harmony, this.pass] : 0]);
 		if (!force && key === this.key) return;
 		this.key = key;
 		const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -166,12 +175,29 @@ export class Grid {
 			if (label) g2.fillText(label, gutter - 10, y + g.rowH / 2);
 		}
 
+		// Where the harmony takes the notes: pale, and brighter where they sound right now.
+		const away = new Set();
+		const moved = this.moved(layer);
+		for (const { note, shifts, now } of moved) {
+			const [step, row, len] = note;
+			const here = this.pass === null ? 0 : now(this.pass);
+			if (here) away.add(note);
+			for (const s of shifts) {
+				if (!s || row + s < g.low || row + s >= g.low + g.rows) continue;
+				const hgt = g.rowH - 4;
+				g2.globalAlpha = s === here ? 0.62 : 0.2;
+				g2.fillStyle = color;
+				roundRect(g2, gutter + step * g.colW + 1.5, this.rowToY(g, row + s) + 2, Math.min(len, pattern.length - step) * g.colW - 3, hgt, Math.min(5, hgt / 2));
+			}
+		}
+		g2.globalAlpha = 1;
+
 		// Notes. While some are picked the others step back.
 		const some = this.picked.size > 0;
 		for (const note of pattern.notes) {
 			const [step, row, len, vel, chance] = note;
 			const picked = some && this.picked.has(keyOf(note));
-			const shade = some && !picked ? 0.45 : 1;
+			const shade = (some && !picked ? 0.45 : 1) * (away.has(note) ? 0.6 : 1);
 			if (row < g.low || row >= g.low + g.rows) continue;
 			const x = gutter + step * g.colW + 1.5;
 			const y = this.rowToY(g, row) + 2;
@@ -215,8 +241,9 @@ export class Grid {
 			g2.strokeRect(x + 0.5, y + 0.5, w - 1, hgt - 1);
 		}
 		// Out-of-view notes are marked at the edges.
-		const above = pattern.notes.some((x) => x[1] >= g.low + g.rows);
-		const below = pattern.notes.some((x) => x[1] < g.low);
+		const rows = [...pattern.notes.map((x) => x[1]), ...moved.flatMap((x) => x.shifts.map((s) => x.note[1] + s))];
+		const above = rows.some((r) => r >= g.low + g.rows);
+		const below = rows.some((r) => r < g.low);
 		g2.fillStyle = color;
 		if (above) g2.fillRect(gutter, HEADER, g.width - gutter, 2);
 		if (below) g2.fillRect(gutter, g.height - 2, g.width - gutter, 2);
@@ -547,6 +574,8 @@ export class Grid {
 		if (!this.app.audio.playing) {
 			this.playhead.style.opacity = '0';
 			this.running = false;
+			this.pass = null;
+			this.draw();
 			return;
 		}
 		requestAnimationFrame(this.frame);
@@ -556,6 +585,11 @@ export class Grid {
 		}
 		const pattern = layer.pattern;
 		const pos = (beat * pattern.rate) % pattern.length;
+		const pass = Math.max(0, Math.floor((beat * pattern.rate) / pattern.length));
+		if (pass !== this.pass) {
+			this.pass = pass;
+			if (layer.follow) this.draw();
+		}
 		this.playhead.style.opacity = '1';
 		this.playhead.style.transform = `translateX(${g.gutter + pos * g.colW}px)`;
 	}

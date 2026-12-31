@@ -11,8 +11,8 @@ import { normalizePalette, nearestTempo, isValidTempo, tempoBpm, indexFrequency,
 import { INSTRUMENTS, EFFECTS, drumRows } from './instruments.js';
 import { moodFor, newComposition, newLayer, newEffect, cleanPattern, cleanComposition, LAYER_COLORS, MAX_LAYERS, MAX_STEPS, isDrums, clone, newId } from './state.js';
 import { buildChord, chooseProgression, harmonyContext } from './harmony.js';
-import { drumPattern, kickBeats, percPattern, arpPattern, callPattern, bassPattern, addSlides, chordPattern, rattlePattern, tidePattern, steppingBass, phrasePattern, closerPhrase, lonePattern, groundPattern, settledPattern, hazePattern, flawPattern, hangingPattern, enteringPattern, slotsPattern, omenPattern, withoutTones, pedalPattern, sparkPattern, weavePattern, movingBass } from './patterns.js';
-import { STYLES, STYLE_ORDER, ROLE_ENGINES, ROLE_SOUND, STYLE_SOUND, BASS_SOUND, ROLE_EFFECTS, STYLE_EFFECTS, STILL_EFFECTS, GROUNDS, SILKEN, RATTLE_MODES, RATTLE_SOUND, TEMPERS, LIT, LIGHT, RUNS, NOCTURNES, BEATEN, SPARKS, SLOW_LINE, widen } from './styles.js';
+import { drumPattern, kickBeats, percPattern, arpPattern, callPattern, bassPattern, addSlides, chordPattern, rattlePattern, tidePattern, steppingBass, phrasePattern, closerPhrase, lonePattern, groundPattern, settledPattern, hazePattern, flawPattern, hangingPattern, enteringPattern, slotsPattern, omenPattern, withoutTones, pedalPattern, sparkPattern, weavePattern, linePattern, movingBass, writtenOut, movesIn } from './patterns.js';
+import { STYLES, STYLE_ORDER, ROLE_ENGINES, ROLE_SOUND, STYLE_SOUND, BASS_SOUND, ROLE_EFFECTS, STYLE_EFFECTS, STILL_EFFECTS, GROUNDS, SILKEN, RATTLE_MODES, RATTLE_SOUND, TEMPERS, LIT, LIGHT, RUNS, NOCTURNES, BEATEN, SPARKS, SLOW_LINE, APART, LINE_KINDS, MOVES, LINE_WAVES, TEMPERS_NOW, widen } from './styles.js';
 
 export { STYLES, STYLE_ORDER };
 
@@ -24,8 +24,11 @@ export { STYLES, STYLE_ORDER };
 // links need no copy. Version 8 asks, with dice of its own, whether a line runs through
 // the song, whether it stands on two basses, and whether it may use the newer kits,
 // grooves, and basses; where all three answers are no, it writes what version 7 would.
-// Whatever changes a song from here on must leave all three as they are.
-export const GENERATOR_VERSION = 8;
+// Version 9 draws the line, the harmony under it, and the newer kits and basses each by
+// itself, and writes every note where it sounds: the harmony strip is left at rest, for
+// the listener to move by hand.
+// Whatever changes a song from here on must leave all of these as they are.
+export const GENERATOR_VERSION = 9;
 
 const round2 = (x) => Math.round(x * 100) / 100;
 
@@ -53,7 +56,7 @@ function drawHats(rng, depth) {
 // The temper of a song at hand: what its palette says.
 export function temperOf(comp) {
 	const mood = moodFor(comp.palette)?.id;
-	return ['open', 'amber', 'clear', 'nocturne'].includes(mood) ? TEMPERS[mood] : null;
+	return ['open', 'amber', 'clear', 'nocturne'].includes(mood) ? TEMPERS_NOW[mood] : null;
 }
 
 export function randomParams(engine, rng, role, styleId, temper = null, { style = widen(STYLES[styleId]), over = null } = {}) {
@@ -131,9 +134,9 @@ function litPattern(role, h, rng, style) {
 }
 
 // A line that runs: in sixteenths, or in eighths where those would be a blur.
-function runPattern(h, rng, kind = rng.weighted(RUNS.kinds)) {
+function runPattern(h, rng, kind = rng.weighted(LINE_KINDS)) {
 	const rate = h.bpm > 150 ? 2 : 4;
-	return { pedal: pedalPattern, spark: sparkPattern, weave: weavePattern }[kind](h, rng, { rate });
+	return { line: linePattern, pedal: pedalPattern, spark: sparkPattern, weave: weavePattern }[kind](h, rng, { rate });
 }
 
 function patternFor(role, h, rng, style, { entry = null, engine = null, params = null } = {}) {
@@ -184,7 +187,13 @@ export function generatePattern(comp, layer, rng = new Rng(), styleId = comp.sty
 	if (temper) h.ground = rowsOf(comp.palette, rng.weighted(temper.ground));
 	h.meter = comp.meter || 4;
 	h.bpm = tempoBpm(comp.tempo, comp.base);
-	if (role === 'bass' ? layer.follow : !layer.follow) h.moves = comp.harmony;
+	// Under a harmony at rest a bass may still move, by its own notes. A new one, or a line
+	// over it, takes that along.
+	const resting = comp.harmony.every((s) => s === 0);
+	const bass = role === 'bass' ? layer : comp.layers.find((l) => l.role === 'bass' && l !== layer);
+	const own = resting && ['bass', 'arp'].includes(role) && bass?.pattern.notes.length ? movesIn(bass.pattern, h.meter, comp.palette.length) : null;
+	if (own) h.moves = own;
+	else if (role === 'bass' ? layer.follow : !layer.follow) h.moves = comp.harmony;
 	const drums = comp.layers.find((l) => l.engine === 'drums' && l !== layer);
 	if (drums) h.kicks = kickBeats(drums.pattern);
 	const draw = () => patternFor(role, h, rng, widen(STYLES[styleId]), { engine: layer.engine, params: layer.params });
@@ -197,6 +206,7 @@ export function generatePattern(comp, layer, rng = new Rng(), styleId = comp.sty
 		pattern = notes.length ? { ...pattern, notes } : layer.pattern;
 	}
 	if (layer.engine === 'bass' && layer.params.glide > 0.001) addSlides(pattern, rng);
+	if (own && role === 'bass') pattern = writtenOut(cleanPattern(pattern, false), own, h.meter);
 	return cleanPattern(pattern, isDrums(layer));
 }
 
@@ -228,6 +238,23 @@ export function fitRegister(comp, layer, temper = temperOf(comp)) {
 		else break;
 	}
 	return layer;
+}
+
+// A harmony that nothing follows would not be heard: the bass does, or else what else sings.
+export function letHarmonyMove(comp) {
+	const able = comp.layers.filter((l) => !isDrums(l) && !['drone', 'rattle', 'perc'].includes(l.role));
+	if (comp.harmony.every((s) => s === 0) || able.some((l) => l.follow)) return;
+	const bass = able.filter((l) => l.role === 'bass');
+	for (const l of bass.length ? bass : able) l.follow = true;
+}
+
+// Writes what the harmony does into the notes and leaves the harmony at rest.
+function writeHarmony(comp) {
+	for (const layer of comp.layers) {
+		if (layer.follow && !isDrums(layer)) layer.pattern = cleanPattern(writtenOut(layer.pattern, comp.harmony, comp.meter, { bass: layer.role === 'bass' }), false);
+		layer.follow = false;
+	}
+	comp.harmony = [0];
 }
 
 export function generateHarmony(comp, rng = new Rng()) {
@@ -526,6 +553,18 @@ function askAgain(seed, style) {
 	return { rng, run: run ? { kind, joined, late: new Set() } : null, temper: run ? light : two ? 'nocturne' : null, beaten };
 }
 
+// The same since version 9: no answer leans on another.
+function askApart(seed, style) {
+	const rng = new Rng((seed ^ 0x5eed0009) >>> 0);
+	const run = rng.chance(RUNS.often[style.id] ?? 0.3);
+	const kind = rng.weighted(LINE_KINDS);
+	const joined = rng.chance(RUNS.joined);
+	const two = rng.chance(APART.nocturne);
+	const moving = rng.chance(APART.moving);
+	const beaten = rng.chance(APART.beaten);
+	return { rng, run: run ? { kind, joined, late: new Set() } : null, temper: two ? 'nocturne' : null, moving, beaten };
+}
+
 // The layers of a song with a line running through it.
 function runLayers(layers, run) {
 	const { quieter } = RUNS;
@@ -550,12 +589,13 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 	const rng = new Rng(seed);
 	const drawn = pickStyle(rng);
 	const plain = STYLES[styleId] || STYLES[drawn];
-	const fresh = version > 7 ? askAgain(seed, plain) : null;
+	const apart = version > 8;
+	const fresh = apart ? askApart(seed, plain) : version > 7 ? askAgain(seed, plain) : null;
 	const run = fresh?.run || null;
 	const style = fresh?.beaten ? widen(plain) : plain;
 	const comp = newComposition(base);
 	const light = version > 6 ? rng.weighted(LIGHT[style.id] || LIGHT.usual) : 'dark';
-	const temper = TEMPERS[fresh?.temper || light] || null;
+	const temper = (apart ? TEMPERS_NOW : TEMPERS)[fresh?.temper || light] || null;
 	const mood = moodById(rng.weighted(temper?.moods || style.moods)) || MOODS[0];
 	comp.mood = mood.id;
 	comp.palette = normalizePalette(mood.harmonics);
@@ -579,10 +619,11 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 	h.bpm = tempoBpm(comp.tempo, comp.base);
 	comp.harmony = chooseProgression(comp.palette, chord, rng.weighted(style.bars), rng);
 
-	const ways = fresh?.temper && (temper?.moves || (run && RUNS.moves[fresh.temper]));
-	if (fresh?.temper) comp.harmony = ways ? movesOf(comp.palette, fresh.rng.weighted(ways)) : [0];
-	const moved = !!fresh?.temper && comp.harmony.length > 1;
-	if (moved) h.moves = comp.harmony;
+	// A bass that moves under a chord which does not.
+	const ways = apart ? temper?.moves || (fresh.moving && MOVES[light]) : fresh?.temper && (temper?.moves || (run && RUNS.moves[fresh.temper]));
+	if (ways || (fresh?.temper && !apart)) comp.harmony = ways ? movesOf(comp.palette, fresh.rng.weighted(ways)) : [0];
+	const moved = (apart ? !!ways : !!fresh?.temper) && comp.harmony.length > 1;
+	if (moved || (apart && run && comp.harmony.length > 1)) h.moves = comp.harmony;
 
 	const lit = temper ? litLayers(style.layers, temper) : style.layers;
 	const entries = run ? runLayers(lit, run) : lit;
@@ -618,7 +659,7 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 		// Without a sub the ground itself goes down to the base.
 		const floor = engine === 'abyss' && !list.some((e) => e.role === 'bass');
 		if (floor) layer.octave--;
-		const over = role !== 'arp' ? null : entry.kind === 'spark' ? SPARKS : style.slow ? SLOW_LINE : null;
+		const over = role !== 'arp' ? null : entry.kind === 'spark' ? SPARKS : { ...(style.slow ? SLOW_LINE : null), ...(apart ? LINE_WAVES : null) };
 		layer.params = randomParams(engine, rng, role, style.id, temper, { style, over });
 		const pattern = patternFor(role, h, rng, style, { entry, engine, params: layer.params });
 		if (role === 'drums') h.kicks = kickBeats(pattern);
@@ -631,7 +672,7 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 		const still = rng.chance(0.3);
 		if ((role === 'chords' || role === 'arp') && comp.harmony.length > 1 && still) layer.follow = false;
 		// Only the bass moves: that is what turns one chord into another.
-		if (moved && role !== 'bass') layer.follow = false;
+		if ((moved && role !== 'bass') || (apart && role === 'arp')) layer.follow = false;
 		layer.volume = round2(0.75 * rng.range(0.94, 1.05));
 		// Nearer the light the soft voices have more in front of them.
 		if (temper && role === 'melody' && ['drift', 'wind', 'bells'].includes(engine)) layer.volume = round2(layer.volume * 1.25);
@@ -691,6 +732,7 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 		comp.space.far = round2(comp.space.far * 0.5);
 		comp.space.tide = round2(comp.space.tide * 0.6);
 	}
+	if (version > 8) writeHarmony(comp);
 	return cleanComposition(comp);
 }
 

@@ -8,7 +8,7 @@ import { h, iconEl, svg, ICONS, popover, closePopover, modal, toast } from './do
 import { BASES, temposFor, tempoIndex, tempoLabel, rootHz, ROOT_OCTAVES, indexRatio, ratioLabel, nearestStep, stepHz } from '../tuning.js';
 import { MOODS } from '../moods.js';
 import { changePalette, moodFor, MAX_BARS, MAX_SECTIONS, METERS, SECTION_TONES } from '../state.js';
-import { STYLES, STYLE_ORDER } from '../generate.js';
+import { STYLES, STYLE_ORDER, letHarmonyMove } from '../generate.js';
 import { lockable, openLocks } from './lock.js';
 import { encodeStored, decode } from '../share.js';
 import { library, saveToLibrary, removeFromLibrary } from '../storage.js';
@@ -331,7 +331,10 @@ export class Top {
 							class: `btn small${harmony[bar] === s ? ' on' : ''}`,
 							onclick: () => {
 								closePopover();
-								app.change((c) => (c.harmony[bar] = s));
+								app.change((c) => {
+									c.harmony[bar] = s;
+									letHarmonyMove(c);
+								});
 							},
 						},
 						ratioLabel(indexRatio(palette, s)),

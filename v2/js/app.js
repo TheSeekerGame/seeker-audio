@@ -6,7 +6,7 @@ import { Mixer, LATER } from './audio/mixer.js';
 import { Flow } from './flow.js';
 import { Recorder } from './audio/recorder.js';
 import { cleanComposition, clone, isDrums, changeBase, MAX_LAYERS, newLayer, LAYER_COLORS } from './state.js';
-import { generatePattern, generateHarmony, evolvePattern, randomParams, randomEffectParams, pickEngine, roleOctave, fitRegister, temperOf, sidechainFor, STYLE_ORDER } from './generate.js';
+import { generatePattern, generateHarmony, evolvePattern, randomParams, randomEffectParams, pickEngine, roleOctave, fitRegister, temperOf, sidechainFor, letHarmonyMove, STYLE_ORDER } from './generate.js';
 import { Rng, randomSeed } from './rng.js';
 import { encodeStored } from './share.js';
 import { saveCurrent, saveLocks, loadLocks, prefs, setPref } from './storage.js';
@@ -353,7 +353,7 @@ export class App {
 		layer.params = randomParams(engine, rng, role, this.comp.style, temper);
 		layer.sidechain = sidechainFor(this.comp, role, rng);
 		// A line stays where it is while the bass moves under it.
-		if (role === 'arp' && this.comp.harmony.length > 1) layer.follow = false;
+		if (role === 'arp' || this.comp.harmony.length < 2) layer.follow = false;
 		this.change((comp) => {
 			layer.pattern = generatePattern(comp, layer, rng);
 			fitRegister(comp, layer);
@@ -430,7 +430,10 @@ export class App {
 
 	newHarmony() {
 		if (this.held('harmony', null, 'the harmony')) return;
-		this.tracked('harmony', null, (c) => (c.harmony = generateHarmony(c, new Rng())));
+		this.tracked('harmony', null, (c) => {
+			c.harmony = generateHarmony(c, new Rng());
+			letHarmonyMove(c);
+		});
 	}
 
 	// --- One thing at a time -------------------------------------------------------
@@ -614,7 +617,7 @@ export class App {
 			if (role === layer.role) return;
 			const rng = new Rng();
 			layer.role = role;
-			layer.follow = !['drums', 'perc', 'rattle', 'drone'].includes(role);
+			layer.follow = comp.harmony.length > 1 && !['drums', 'perc', 'rattle', 'drone'].includes(role);
 			layer.octave = roleOctave(role, comp.root);
 			layer.sidechain = sidechainFor(comp, role, rng);
 			layer.pattern = generatePattern(comp, layer, rng);

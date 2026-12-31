@@ -11,7 +11,7 @@
 // whatever is not locked about it is new.
 
 import { cleanComposition, cleanPattern, changePalette, moveLayer, clone, isDrums, newLayer, MAX_LAYERS, MAX_STEPS, MAX_FX } from './state.js';
-import { generateComposition, generatePattern, randomParams, randomEffectParams, pickEngine, roleOctave, fitRegister, temperOf, sidechainFor, looseKit, LOOSE_ROWS } from './generate.js';
+import { generateComposition, generatePattern, randomParams, randomEffectParams, pickEngine, roleOctave, fitRegister, temperOf, sidechainFor, looseKit, letHarmonyMove, LOOSE_ROWS } from './generate.js';
 import { remapIndex } from './tuning.js';
 import { Rng } from './rng.js';
 import { effectDefaults } from './instruments.js';
@@ -249,7 +249,10 @@ export function keepLocked(made, now, locks) {
 		for (const l of comp.layers) fitRegister(comp, l);
 	}
 	if (has('mood')) changePalette(comp, now.palette);
-	if (has('harmony')) comp.harmony = now.harmony.map((s) => remapIndex(now.palette, comp.palette, s));
+	if (has('harmony')) {
+		comp.harmony = now.harmony.map((s) => remapIndex(now.palette, comp.palette, s));
+		letHarmonyMove(comp);
+	}
 	if (has('tempo')) comp.tempo = now.tempo.slice();
 	if (has('swing')) comp.swing = now.swing;
 	if (has('meter')) comp.meter = now.meter;

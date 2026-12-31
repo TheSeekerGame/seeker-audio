@@ -98,3 +98,19 @@ export function rollNotes(pattern, picked, rng, { drums = false, rows = [] } = {
 	}
 	return { notes: [...rest, ...out].sort(order), picked: new Set(out.map(keyOf)) };
 }
+
+// Where a harmony takes the notes of a pattern: for each note its other rows, and in which
+// of them it sounds on a given pass through the loop.
+export function shadows({ rate, length, notes }, harmony, meter) {
+	if (harmony.every((s) => s === 0)) return [];
+	const bar = meter * rate;
+	const shiftOf = (step, pass) => harmony[Math.floor((pass * length + step) / bar + 1e-9) % harmony.length];
+	// After so many passes the loop meets the harmony again, or near enough.
+	const passes = Math.min(64, Math.ceil(harmony.length * bar));
+	const at = new Map();
+	return notes.map((note) => {
+		const [step] = note;
+		if (!at.has(step)) at.set(step, [...new Set(Array.from({ length: passes }, (_, p) => shiftOf(step, p)))]);
+		return { note, shifts: at.get(step), now: (pass) => shiftOf(step, pass) };
+	});
+}

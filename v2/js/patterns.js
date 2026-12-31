@@ -11,7 +11,8 @@
 // All of them are whole-number ratios, so everything meets on a beat eventually.
 
 import { MAX_STEPS } from './state.js';
-import { indexValue } from './tuning.js';
+import { Rng } from './rng.js';
+import { indexValue, STEP_RATES } from './tuning.js';
 import { scaleRow, nearestIn, openVoicing, intervalComplexity } from './harmony.js';
 
 const vel = (x) => Math.round(Math.min(1, Math.max(0.05, x)) * 100) / 100;
@@ -489,7 +490,8 @@ function pedalAndLamps(h, rng, grounds) {
 	return { pedals, lamps: lamps.slice(from, from + size) };
 }
 
-// How the upper voice moves, as places among its tones counted from the top.
+// How the upper voice moves, as places among its tones counted from the top. Only songs of
+// version 8 move by these; since then every line is made up anew (linePattern).
 const FALLS = [
 	[1, 2, 1, 2, 0, 1, 0, 1, 2],
 	[1, 2, 0, 1, 2, 1, 0, 1, 2],
@@ -586,12 +588,206 @@ export function weavePattern(h, rng, { rate = 4 } = {}) {
 	return { rate, length: out.length, notes: out.notes, runs: true };
 }
 
+// How far apart the notes of a tune stand, in steps.
+const TUNES = {
+	even: (rng) => [rng.pick([3, 5, 6, 7, 9, 10])],
+	cell: (rng) => rng.pick([[3, 3, 2], [5, 3], [6, 4, 6], [3, 5, 4, 4], [7, 5, 4], [2, 6], [3, 3, 4, 6], [6, 6, 4], [10, 6], [4, 3, 5]]),
+	// Close at first, then ever wider.
+	thinning: (rng) => Array.from({ length: 9 }, (_, i) => rng.pick([2, 3]) + Math.round(i * rng.range(0.5, 1.1))),
+	// A few close together, then a breath.
+	breath: (rng) => [...Array.from({ length: rng.int(2, 4) }, () => rng.pick([2, 3])), rng.int(6, 13)],
+	loose: (rng) => Array.from({ length: 12 }, () => rng.int(2, 8)),
+};
+const WALKS = [[2], [3], [2, 3], [3, 3, 2], [2, 2, 3], [4, 2], [1, 3], [2, 4, 2], [3, 5], [6, 2]];
+const FORMS = ['AABA', 'ABAB', 'AAAB', 'ABAC', 'ABCB', 'AB', 'ABB', 'ABCA'];
+// What a motif may do: which way it steps, how often, and how far.
+const SHAPES = {
+	rise: (rng) => rng.weighted([[1, 6], [2, 1.5], [-1, 1.5]]),
+	fall: (rng) => rng.weighted([[-1, 6], [-2, 1.5], [1, 1.5]]),
+	arch: (rng, i, m) => (i < m / 2 ? 1 : -1),
+	valley: (rng, i, m) => (i < m / 2 ? -1 : 1),
+	leap: (rng, i) => (i % 2 ? -1 : 1) * rng.pick([1, 2, 2, 3]),
+	hover: (rng) => rng.pick([0, 0, 1, -1]),
+};
+
+// A line with a tune of its own. What makes it one is only that a still tone and a moving
+// one share a voice; the rest is drawn every time: whether the still tone lies under the
+// tune, over it, or is not there; which tone it is and whether it moves with the bass; how
+// many tones the tune has and how far they reach; the motif, what becomes of it, and the
+// rhythm it is told in, which has a length of its own.
+export function linePattern(h, rng, { rate = 4 } = {}) {
+	const { n } = h;
+	const on = stage(h, rate);
+	const { bar, grounds } = on;
+	const still = grounds.every((g) => g === grounds[0]);
+	const scaled = (gap) => (rate < 4 ? Math.max(1, Math.round(gap * 0.7)) : gap);
+	let { length } = on;
+	if (still) {
+		const kind = rng.weighted([['whole', 5], ['half', 2], ['odd', 3]]);
+		if (kind === 'half' && on.bars > 1) length = Math.floor(on.bars / 2) * bar;
+		else if (kind === 'odd') length = rng.pick([12, 14, 18, 20, 22, 24, 26, 28, 30, 36, 40, 44, 48, 56]);
+	}
+
+	// The tones: the plainest of the palette, and two octaves of them.
+	const wanted = new Set(h.scale);
+	const pool = Array.from({ length: 2 * n + 2 }, (_, r) => r + 1).filter((r) => wanted.has(r % n));
+	const place = n < 3 ? 'none' : rng.weighted([['under', 5], ['over', 2.2], ['none', 2]]);
+	const fifth = pedalAndLamps({ ...h, moves: null }, new Rng(1), [grounds[0]]).pedals.get(grounds[0]);
+	const low = pool.filter((r) => r < n + 1);
+	const own = low.length ? rng.weighted(low.map((r) => [r, r === fifth ? 2.4 : r % n === 0 ? 0.7 : 1])) : pool[0];
+	const size = Math.min(pool.length, rng.weighted([[3, 3], [4, 4], [5, 3], [6, 1]]));
+	const at = pool.indexOf(own);
+	const from = place === 'over' ? at - size + rng.int(-1, 1) : place === 'under' ? at + rng.int(1, 3) : at - rng.int(0, 2);
+	const first = Math.max(0, Math.min(pool.length - size, from));
+	let tones = pool.slice(first, first + size).filter((r) => place === 'none' || r !== own);
+	if (tones.length > 3 && rng.chance(0.4)) tones.splice(rng.int(1, tones.length - 2), 1);
+	if (!tones.length) tones = [own];
+	const top = tones.length - 1;
+
+	// The motif and what becomes of it.
+	const motif = () => {
+		const m = rng.int(3, 6);
+		const step = SHAPES[rng.pick(Object.keys(SHAPES))];
+		const out = [rng.int(0, top)];
+		for (let i = 1; i < m; i++) {
+			let next = out[i - 1] + step(rng, i, m);
+			if (next < 0) next = Math.min(top, -next);
+			if (next > top) next = Math.max(0, 2 * top - next);
+			out.push(next);
+		}
+		return out;
+	};
+	const change = (a) => {
+		const by = rng.pick([1, -1]);
+		return rng.pick([() => a.map((x) => Math.max(0, Math.min(top, x + by))), () => a.map((x) => top - x), () => a.slice().reverse(), () => [...a.slice(0, -1), rng.int(0, top)], motif])();
+	};
+	const parts = { A: motif() };
+	parts.B = rng.chance(0.55) ? change(parts.A) : motif();
+	parts.C = change(parts.B);
+	const tune = [...rng.pick(FORMS)].flatMap((x) => parts[x]);
+
+	// Its rhythm.
+	const gaps = TUNES[rng.weighted([['even', 2], ['cell', 3.5], ['thinning', 1.2], ['breath', 2.5], ['loose', 2]])](rng);
+	const strong = new Set(rng.chance(0.6) ? [0, Math.floor(h.meter / 2) * rate] : []);
+	const onsets = [];
+	for (let s = rng.int(0, Math.min(5, gaps[0])), i = 0; s < length; i++) {
+		const late = strong.has(s % bar) ? s + 1 : s;
+		if (late < length && !(onsets[onsets.length - 1] >= late)) onsets.push(late);
+		s += scaled(place === 'none' ? Math.max(1, Math.round(gaps[i % gaps.length] * 0.6)) : gaps[i % gaps.length]);
+	}
+	const loud = rng.range(0.74, 0.86);
+	const long = rng.pick([2, 2, 2, 3]);
+	const notes = onsets.map((s, i) => [s, tones[tune[i % tune.length]], Math.min(long, length - s) || 1, vel(loud), 1]);
+
+	// The still tone, in what is left.
+	if (place !== 'none') {
+		const beside = pool[Math.max(0, Math.min(pool.length - 1, at + rng.pick([-1, 1])))];
+		const way = rng.weighted([['stay', 4], ['follow', still ? 0 : 3], ['step', 2.5]]);
+		const { pedals } = pedalAndLamps(h, new Rng(1), grounds);
+		const toneAt = (s) => {
+			const g = still ? (s >= length / 2 ? 1 : 0) : grounds[Math.floor(s / bar) % grounds.length] === grounds[0] ? 0 : 1;
+			if (way === 'follow') return pedals.get(grounds[Math.floor(s / bar) % grounds.length]);
+			return way === 'step' && g ? beside : own;
+		};
+		const taken = new Set(onsets);
+		const soft = loud - rng.range(0, 0.2);
+		const most = rng.range(0.38, 0.58) * length;
+		let best = null;
+		for (let tries = 0; tries < 8; tries++) {
+			const walk = rng.pick(WALKS);
+			const mine = [];
+			for (let s = rng.int(0, 3), i = 0; s < length; i++) {
+				if (!taken.has(s) && !strong.has(s % bar) && !rng.chance(0.08)) mine.push([s, toneAt(s), 2, vel(soft), 1]);
+				s += scaled(walk[i % walk.length]);
+			}
+			const heard = new Set([...notes, ...mine].flatMap(([s]) => [0, 2, 4].map((d) => (s + d) % length)));
+			const score = heard.size / length - (Math.max(0, notes.length + mine.length - most) / length) * 1.5;
+			if (!best || score > best.score) best = { score, mine };
+		}
+		notes.push(...best.mine);
+	}
+	// Three notes are not a line yet.
+	if (notes.length < Math.max(4, length * 0.22)) return linePattern(h, rng, { rate });
+	for (let k = rng.int(0, 2); k > 0 && notes.length > 4; k--) rng.pick(notes)[4] = rng.pick([0.5, 0.7]);
+	return { rate, length, notes, runs: true };
+}
+
 // The bass under a harmony that moves inside the loop: it holds, and moves with the bar.
 export function movingBass(h, rng) {
 	const length = h.meter * 4;
 	const notes = [[0, 0, length, 0.9, 1]];
 	if (h.meter === 4 && rng.chance(0.3)) notes.splice(0, 1, [0, 0, length - 2, 0.9, 1], [length - 2, 0, 2, 0.8, 1]);
 	return { rate: 4, length, notes, whole: true };
+}
+
+// The notes a pattern plays under a harmony that moves it bar by bar, written down, so what
+// is heard is what is seen. The loop becomes as long as the harmony needs. Where that is
+// more than a pattern can hold, the harmony moves at half the length. If even that is too
+// much a bass is held for a bar each, and anything else stays where it is.
+export function writtenOut(pattern, moves, meter, { bass = true } = {}) {
+	if (!moves.some((s) => s !== moves[0])) return moves[0] ? { ...pattern, notes: pattern.notes.map(([s, row, ...x]) => [s, row + moves[0], ...x]) } : pattern;
+	let { rate, length, notes } = pattern;
+	const times = (k) => {
+		rate *= k;
+		length = Math.round(length * k);
+		notes = notes.map(([s, row, len, ...x]) => [Math.round(s * k), row, Math.round(len * k), ...x]);
+	};
+	const even = () => length % 2 === 0 && notes.every((x) => x[0] % 2 === 0 && x[2] % 2 === 0) && STEP_RATES.includes(rate / 2);
+	let steps = moves.slice();
+	const span = () => steps.length * meter * rate;
+	while (span() % 1 && STEP_RATES.includes(rate * 2)) times(2);
+	while (span() > MAX_STEPS && even()) times(0.5);
+	while (span() > MAX_STEPS && steps.length > 2) steps = steps.length % 2 ? steps.slice(0, -1) : steps.filter((_, i) => i % 2 === 0);
+	if (span() > MAX_STEPS || span() % 1) {
+		if (!bass) return pattern;
+		steps = moves.slice();
+		[rate, length, notes] = [1, meter, [[0, notes[0]?.[1] ?? 0, meter, notes[0]?.[3] ?? 0.9, 1]]];
+	}
+	const whole = Math.min(Math.floor(MAX_STEPS / span()), Math.max(1, Math.round(length / span()))) * span();
+	const bar = meter * rate;
+	const out = [];
+	for (let from = 0; from < whole; from += length) {
+		for (const [s, row, len, ...x] of notes) {
+			const at = from + s;
+			if (at < whole) out.push([at, row + steps[Math.floor(at / bar + 1e-9) % steps.length], Math.min(len, whole - at), ...x]);
+		}
+	}
+	out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+	// A tone held from bar to bar is one note.
+	const tied = [];
+	for (const x of out) {
+		const last = tied[tied.length - 1];
+		if (last && last[1] === x[1] && last[0] + last[2] === x[0] && last[2] >= bar && x[2] >= bar && last[4] === x[4]) last[2] += x[2];
+		else tied.push(x.slice());
+	}
+	[length, notes] = [whole, tied];
+	while (rate > 1 && notes.every((x) => x[2] >= rate) && even()) times(0.5);
+	return { ...pattern, rate, length, notes };
+}
+
+// What a written bass stands on, bar by bar, as moves of a harmony: the tone that has most
+// of each bar. Null where it stays, or where no tone has.
+export function movesIn(pattern, meter, n) {
+	const bar = meter * pattern.rate;
+	const bars = pattern.length / bar;
+	if (bars < 2 || bars > 8 || bars % 1 || bar % 1) return null;
+	const rows = [];
+	for (let b = 0; b < bars; b++) {
+		const held = new Map();
+		let all = 0;
+		for (const [s, row, len] of pattern.notes) {
+			const part = Math.min(s + len, (b + 1) * bar) - Math.max(s, b * bar);
+			if (part <= 0) continue;
+			held.set(row, (held.get(row) || 0) + part);
+			all += part;
+		}
+		const [row, most] = [...held].sort((x, y) => y[1] - x[1])[0] || [];
+		if (!all || most <= all / 2) return null;
+		rows.push(row);
+	}
+	if (rows.every((r) => r === rows[0])) return null;
+	const floor = Math.floor(rows[0] / n) * n;
+	return rows.map((r) => r - floor);
 }
 
 export function bassPattern(h, rng, kind) {
