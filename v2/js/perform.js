@@ -189,9 +189,9 @@ export class Performance {
 		// keys: a way back from anything.
 		this.sounds = [];
 		this.at = -1;
-		// A fader's gain is its square: this is 10 dB under the top, a voice behind the song
+		// A fader's gain is its square: this is 7 dB under the top, a voice behind the song
 		// with room to come forward.
-		this.level = 0.57;
+		this.level = 0.68;
 		this.reset();
 	}
 
