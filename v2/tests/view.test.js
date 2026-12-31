@@ -77,3 +77,9 @@ test('every palette pitch lies on its dot, and pitches between lie on the thread
 		assert.deepEqual([placeOn(web, -2).x, placeOn(web, 99).x], [a.x, web.nodes.at(-1).x]);
 	}
 });
+
+test('files.json names the files as they are (npm run files)', async () => {
+	const { listFiles, FILE } = await import('../tools/files.mjs');
+	const { readFileSync } = await import('node:fs');
+	assert.deepEqual(JSON.parse(readFileSync(FILE, 'utf8')), listFiles());
+});

@@ -69,6 +69,28 @@
 				window.addEventListener('unhandledrejection', failed);
 			})();
 		</script>
+		<script>
+			// After an update, files this browser kept from before would run beside new
+			// ones, and some of what is new would silently do nothing. files.json is never
+			// kept: when it names another version than last time, everything is fetched
+			// anew and the page starts over, unless someone has already pressed play.
+			(function () {
+				var KEY = 'seeker2.version';
+				fetch('files.json', { cache: 'no-store' })
+					.then(function (r) { return r.json(); })
+					.then(function (now) {
+						var last = localStorage.getItem(KEY);
+						if (last === now.version) return;
+						// A browser that has never been here has nothing old.
+						if (!last && !localStorage.length) return localStorage.setItem(KEY, now.version);
+						return Promise.all(now.files.map(function (f) { return fetch(f, { cache: 'reload' }).then(function (r) { if (!r.ok) throw r.status; }); })).then(function () {
+							localStorage.setItem(KEY, now.version);
+							if (!window.seeker || !window.seeker.audio.ctx) location.reload();
+						});
+					})
+					.catch(function () {});
+			})();
+		</script>
 		<script type="module" src="js/main.js"></script>
 	</body>
 </html>

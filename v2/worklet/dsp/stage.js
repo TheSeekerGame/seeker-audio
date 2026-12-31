@@ -35,6 +35,10 @@ const THINNEST = 5200;
 const THROW = { space: 1.3, echo: 3.2 };
 const TOGETHER = 0.6;
 
+// The shortest a key sounds, in seconds. A tap on a trackpad is over in a few milliseconds,
+// long before most of these sounds have begun.
+const SHORTEST = 0.3;
+
 const smooth = (x) => x * x * (3 - 2 * x);
 
 // Low-pass on one side of the middle, high-pass on the other, four poles each.
@@ -142,12 +146,15 @@ class Keys {
 		this.busy = false;
 		this.played = false;
 		this.rest = 0;
+		// Samples each key has still to sound, and those already let go.
+		this.young = new Map();
+		this.up = new Set();
 	}
 
 	set({ engine, params, gain = 1, level = 1, tilt = 0, space = 0.4, echo = 0.2 }) {
 		if (engine !== this.id) {
 			if (this.engine) {
-				this.engine.allOff();
+				this.off();
 				this.leaving.push([this.engine, 1]);
 			}
 			this.engine = createEngine(engine, this.sr, this.ctx);
@@ -163,7 +170,8 @@ class Keys {
 	note({ on, index, vel = 0.8, key }) {
 		if (!this.engine) return null;
 		if (!on) {
-			this.engine.noteOff(key);
+			if (this.young.has(key)) this.up.add(key);
+			else this.engine.noteOff(key);
 			return null;
 		}
 		const { palette, root, base, lift = 1 } = this.ctx;
@@ -172,14 +180,29 @@ class Keys {
 		const even = clamp(-this.tilt * 0.8 * Math.log2(freq / 200), -3.5, 3.5);
 		this.engine.noteOn(freq, vel * 10 ** (even / 20), 0, key, index);
 		this.played = true;
+		this.young.set(key, SHORTEST * this.sr);
 		return freq;
 	}
 
 	off() {
+		this.young.clear();
+		this.up.clear();
 		this.engine?.allOff();
 	}
 
+	// Lets go of the keys that were only waiting to have sounded.
+	age(n) {
+		for (const [key, left] of this.young) {
+			if (left > n) this.young.set(key, left - n);
+			else {
+				this.young.delete(key);
+				if (this.up.delete(key)) this.engine.noteOff(key);
+			}
+		}
+	}
+
 	render(n) {
+		if (this.young.size) this.age(n);
 		const { L, R, engine } = this;
 		L.fill(0, 0, n);
 		R.fill(0, 0, n);

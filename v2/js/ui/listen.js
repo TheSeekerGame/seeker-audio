@@ -143,9 +143,9 @@ export class Listen {
 		this.showPart('keys');
 		app.performing = this.panel;
 		app.stopPerforming = () => this.stopPerforming();
-		await app.ensureAudio();
-		await performance.start();
+		performance.start();
 		this.panel.refresh();
+		await app.ensureAudio();
 		if (performance.active && !app.audio.playing) app.togglePlay(true);
 	}
 

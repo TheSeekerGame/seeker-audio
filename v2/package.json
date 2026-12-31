@@ -6,6 +6,7 @@
   "license": "MIT OR Apache-2.0",
   "scripts": {
     "test": "node --test tests/*.test.js",
+    "files": "node tools/files.mjs",
     "calibrate": "node tools/calibrate.mjs"
   }
 }

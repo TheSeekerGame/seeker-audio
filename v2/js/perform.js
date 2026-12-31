@@ -13,22 +13,22 @@ export const ROWS = 4;
 const LOWEST = 1;
 
 // What can lie under the keys: sounds that answer a finger at once and sit in this music.
-// Each parameter is a value, a range to draw from, or a list to choose from; anything not
-// named is as the instrument comes.
+// Each parameter is a range to draw from or a list to choose from; anything not named is as
+// the instrument comes. `gain` is what each usually needs, until it has been measured.
 const SOUNDS = {
-	strand: { weight: 3, space: 0.55, echo: 0.15, params: { tone: ['strands', 'hollow', 'glass', 'lamp'], color: [0.45, 0.72], spread: [0.25, 0.6], motion: [0.2, 0.6], settle: [0, 0.2], attack: [0.03, 0.14], release: [1.2, 3.2], width: [0.6, 0.95] } },
-	pad: { weight: 2, space: 0.4, echo: 0.2, params: { shape: [0.1, 0.55], interval: ['unison', 'octave', '3/2', '3'], cutoff: [0.24, 0.48], motion: [0.15, 0.6], resonance: [0, 0.35], ensemble: [0.4, 0.9], attack: [0.012, 0.09], release: [0.6, 2.2] } },
-	line: { weight: 3, space: 0.5, echo: 0.3, params: { voice: ['hum', 'mouth', 'whistle', 'reed'], color: [0.2, 0.6], air: [0.15, 0.6], slide: [0.25, 0.7], vibrato: [0.15, 0.5], drift: [0.2, 0.6], attack: [0.03, 0.12], release: [0.7, 1.8], width: [0.3, 0.7] } },
-	wind: { weight: 2, space: 0.5, echo: 0.25, params: { purity: [0.4, 0.8], reed: [0, 0.5], harmonics: [0.1, 0.55], noise: [0.15, 0.45], tone: [0.25, 0.6], vibrato: [0.1, 0.4], attack: [0.03, 0.12], release: [0.5, 1.6], width: [0.4, 0.8] } },
-	overtones: { weight: 2, space: 0.45, echo: 0.25, params: { family: ['odd', 'seeker', 'primes', 'fifths', 'sevens'], sweep: [0.3, 0.9], tone: [0.2, 0.55], partials: [8, 22], motion: [0.3, 0.8], width: [0.5, 1], attack: [0.012, 0.08], release: [0.8, 2.4] } },
-	matter: { weight: 2, space: 0.5, echo: 0.1, params: { material: ['stone', 'water', 'voice', 'breath', 'glass', 'gut'], color: [0.2, 0.6], air: [0.1, 0.5], motion: [0.3, 0.8], dissolve: [0.1, 0.6], attack: [0.03, 0.16], release: [1, 3], width: [0.5, 0.9] } },
-	bloom: { weight: 2, space: 0.5, echo: 0.2, params: { order: ['rising', 'outward', 'scattered'], open: [0.06, 0.35], fray: [0.2, 0.7], tone: [0.2, 0.55], reach: [14, 44], grain: [0, 0.4], motion: [0.3, 0.8], release: [1, 3], width: [0.6, 1] } },
-	felt: { weight: 1, space: 0.5, echo: 0.3, params: { prepared: ['open', 'node 2', 'node 3', 'bolt'], color: [0.1, 0.45], decay: [1.6, 5], hammer: [0.05, 0.4], felt: [0.2, 0.7], strings: [0.2, 0.6], age: [0.2, 0.7], ring: [0, 0.4], width: [0.4, 0.8] } },
+	strand: { gain: 0.52, weight: 3, space: 0.55, echo: 0.15, params: { tone: ['strands', 'hollow', 'glass', 'lamp'], color: [0.45, 0.72], spread: [0.25, 0.6], motion: [0.2, 0.6], settle: [0, 0.2], attack: [0.03, 0.14], release: [1.2, 3.2], width: [0.6, 0.95] } },
+	pad: { gain: 2.5, weight: 2, space: 0.4, echo: 0.2, params: { shape: [0.1, 0.55], interval: ['unison', 'octave', '3/2', '3'], cutoff: [0.24, 0.48], motion: [0.15, 0.6], resonance: [0, 0.35], ensemble: [0.4, 0.9], attack: [0.012, 0.09], release: [0.6, 2.2] } },
+	line: { gain: 0.95, weight: 3, space: 0.5, echo: 0.3, params: { voice: ['hum', 'mouth', 'whistle', 'reed'], color: [0.2, 0.6], air: [0.15, 0.6], slide: [0.25, 0.7], vibrato: [0.15, 0.5], drift: [0.2, 0.6], attack: [0.03, 0.12], release: [0.7, 1.8], width: [0.3, 0.7] } },
+	wind: { gain: 2.4, weight: 2, space: 0.5, echo: 0.25, params: { purity: [0.4, 0.8], reed: [0, 0.5], harmonics: [0.1, 0.55], noise: [0.15, 0.45], tone: [0.25, 0.6], vibrato: [0.1, 0.4], attack: [0.03, 0.12], release: [0.5, 1.6], width: [0.4, 0.8] } },
+	overtones: { gain: 3.4, weight: 2, space: 0.45, echo: 0.25, params: { family: ['odd', 'seeker', 'primes', 'fifths', 'sevens'], sweep: [0.3, 0.9], tone: [0.2, 0.55], partials: [8, 22], motion: [0.3, 0.8], width: [0.5, 1], attack: [0.012, 0.08], release: [0.8, 2.4] } },
+	matter: { gain: 0.67, weight: 2, space: 0.5, echo: 0.1, params: { material: ['stone', 'water', 'voice', 'breath', 'glass', 'gut'], color: [0.2, 0.6], air: [0.1, 0.5], motion: [0.3, 0.8], dissolve: [0.1, 0.6], attack: [0.03, 0.16], release: [1, 3], width: [0.5, 0.9] } },
+	bloom: { gain: 0.73, weight: 2, space: 0.5, echo: 0.2, params: { order: ['rising', 'outward', 'scattered'], open: [0.06, 0.35], fray: [0.2, 0.7], tone: [0.2, 0.55], reach: [14, 44], grain: [0, 0.4], motion: [0.3, 0.8], release: [1, 3], width: [0.6, 1] } },
+	felt: { gain: 1, weight: 1, space: 0.5, echo: 0.3, params: { prepared: ['open', 'node 2', 'node 3', 'bolt'], color: [0.1, 0.45], decay: [1.6, 5], hammer: [0.05, 0.4], felt: [0.2, 0.7], strings: [0.2, 0.6], age: [0.2, 0.7], ring: [0, 0.4], width: [0.4, 0.8] } },
 };
 
 export function drawSound(rng, not = null) {
 	const engine = rng.weighted(Object.entries(SOUNDS).filter(([id]) => id !== not).map(([id, s]) => [id, s.weight]));
-	const { params: ranges, space, echo } = SOUNDS[engine];
+	const { params: ranges, space, echo, gain } = SOUNDS[engine];
 	const params = {};
 	for (const param of INSTRUMENTS[engine].params) {
 		const range = ranges[param.id];
@@ -39,7 +39,7 @@ export function drawSound(rng, not = null) {
 			params[param.id] = snapParam(param, param.curve === 'exp' ? lo * (hi / lo) ** rng.next() : rng.range(lo, hi));
 		}
 	}
-	return { engine, params, space, echo, gain: 1, tilt: 0 };
+	return { engine, params, space, echo, gain, tilt: 0 };
 }
 
 // The six tones of a song that suit playing along with it best: the ones it plays most,
@@ -104,10 +104,10 @@ export class Performance {
 		this.app.audio.stage(msg);
 	}
 
-	async start() {
+	start() {
 		this.active = true;
 		this.reset();
-		if (!this.sound) await this.newSound();
+		if (!this.sound) this.newSound();
 		else this.sendSound();
 	}
 
@@ -146,16 +146,23 @@ export class Performance {
 		this.sendSound();
 	}
 
-	// Another instrument under the keys, at the loudness of the last.
-	async newSound() {
+	// Another instrument under the keys. It can be played at once; its exact level follows
+	// when it has been measured.
+	newSound() {
 		const sound = drawSound(new Rng(), this.sound?.engine);
-		Object.assign(sound, await this.app.mixer.weighKeys(sound).catch(() => ({})));
 		this.sounds.splice(++this.at, 0, sound);
 		if (this.sounds.length > 60) {
 			this.sounds.shift();
 			this.at--;
 		}
 		if (this.active) this.sendSound();
+		this.app.mixer.weighKeys(sound).then(
+			(level) => {
+				Object.assign(sound, level);
+				if (this.active && this.sound === sound) this.sendSound();
+			},
+			() => {},
+		);
 	}
 
 	stepSound(dir) {

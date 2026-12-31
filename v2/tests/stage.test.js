@@ -158,6 +158,22 @@ test('every sound under the keys answers quickly, at one level, and stops', () =
 	assert.equal(seen.size, 8);
 });
 
+test('a tap of a few milliseconds is a note, not silence', () => {
+	const s = { comp: { ...song(12).comp, layers: [] }, sources: new Map() };
+	for (let seed = 1; seed <= 24; seed++) {
+		const sound = { ...drawSound(new Rng(seed)) };
+		Object.assign(sound, weighKeys(sound));
+		const { out, studio } = render(s, 3, (st, b) => {
+			if (b === 0) st.handle({ type: 'stage-keys', ...sound, level: 0.8 });
+			if (b === 10) st.handle({ type: 'stage-note', on: true, index: 0, key: 1 });
+			if (b === 12) st.handle({ type: 'stage-note', on: false, key: 1 });
+		});
+		assert.ok(level(out[0], 0.1, 0.4) > -36, `${sound.engine}: ${level(out[0], 0.1, 0.4).toFixed(1)} dB`);
+		assert.ok(level(out[0], 2.5, 3) < level(out[0], 0.1, 0.4) - 3, `${sound.engine} is let go`);
+		assert.equal(studio.console.stage.keys.up.size + studio.console.stage.keys.young.size, 0);
+	}
+});
+
 test('another sound takes over without a break in the old one', () => {
 	const s = { comp: { ...song(12).comp, layers: [] }, sources: new Map() };
 	const make = (seed, not) => {

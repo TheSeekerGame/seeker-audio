@@ -63,10 +63,7 @@ export class PerformPanel {
 		const button = (icon, title, onclick) => h('button', { class: 'btn small icon', title, 'aria-label': title, onclick }, icon === '✦' ? '✦' : iconEl(icon));
 		this.back = button('left', 'the sound before', () => (performance.stepSound(-1), this.refresh()));
 		this.on = button('right', 'the sound after', () => (performance.stepSound(1), this.refresh()));
-		this.roll = button('✦', 'another sound', async () => {
-			await performance.newSound();
-			this.refresh();
-		});
+		this.roll = button('✦', 'another sound', () => (performance.newSound(), this.refresh()));
 		this.level = h('input', { type: 'range', class: 'level', min: '0', max: '1', step: '0.01', value: String(performance.level), title: 'level of the keys', 'aria-label': 'level of the keys', oninput: () => this.setLevel() });
 		this.keysEl = h('section', { class: 'perform-keys', 'aria-label': 'keys' }, this.pads, h('div', { class: 'under' }, this.back, this.name, this.on, this.roll, this.level));
 		this.tracksEl = h('section', { class: 'perform-tracks', 'aria-label': 'tracks' });
