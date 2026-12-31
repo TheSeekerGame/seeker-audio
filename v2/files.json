@@ -1,5 +1,5 @@
 {
-	"version": "2694161fd4c6",
+	"version": "c35fac3d4c51",
 	"files": [
 		"css/app.css",
 		"index.html",
@@ -89,6 +89,7 @@
 		"worklet/dsp/engines/perc.js",
 		"worklet/dsp/engines/pluck.js",
 		"worklet/dsp/engines/rattle.js",
+		"worklet/dsp/engines/saws.js",
 		"worklet/dsp/engines/shape.js",
 		"worklet/dsp/engines/sheet.js",
 		"worklet/dsp/engines/spectra.js",

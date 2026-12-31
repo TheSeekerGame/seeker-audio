@@ -19,6 +19,7 @@
 //   neuro    a reese through folding, moving notches, and a sweeping band
 //   silk     nothing but odd harmonics, thin and still, over a sine that swells; on
 //            the first beat of a bar a layer that is only in the sides opens
+//   haze     two saws a little apart, and two an octave up that beat against each other
 //
 // Distortion is anti-aliased, and only what is above about 100 Hz leaves here.
 
@@ -175,7 +176,7 @@ class BassVoice extends Voice {
 			return;
 		}
 		const d = p.decay;
-		const sustain = { deep: 0.8, twin: 0.95, analog: 0.55, acid: 0.8, square: 0.6, fm: 0.55, reese: 0.85, liquid: 0.9, grit: 0.8, fold: 0.6, pulsar: 0.75, neuro: 0.85 }[this.model];
+		const sustain = { deep: 0.8, twin: 0.95, analog: 0.55, acid: 0.8, square: 0.6, fm: 0.55, reese: 0.85, liquid: 0.9, grit: 0.8, fold: 0.6, pulsar: 0.75, neuro: 0.85, haze: 0.95 }[this.model];
 		this.env.set(0.003, d * 2, lerp(sustain, sustain * 0.45, p.envelope), lerp(0.04, 0.14, clamp(d, 0, 1)));
 		this.env.trigger();
 		this.fenv = 1;
@@ -378,6 +379,30 @@ class BassVoice extends Voice {
 				const v = env.next() * level * post;
 				L[i] += la.process(sa.process(saw(a, inc) * 0.8 * pre), g, k) * v;
 				R[i] += lb.process(sb.process(saw(b, inc) * 0.8 * pre), g, k) * v;
+			}
+		} else if (model === 'haze') {
+			// The low pair is close and nearly in the middle. The high pair stands far enough
+			// apart to beat a few times a second, one to each ear.
+			const near = 0.0052 + character * 0.0104;
+			const far = 0.0143 + character * 0.0286;
+			const m0 = 2.2 + p.cutoff * 11;
+			const amount = p.envelope * 4;
+			const k = 0.3;
+			const pre = 0.7 + drive * 2;
+			const post = 1.5 / (1 + drive * 1.2);
+			const turn = (x) => x - Math.floor(x);
+			for (let i = start; i < end; i++) {
+				const c = cycles[i] * ratio;
+				const a = saw(turn(c * (1 - near)), inc);
+				const b = saw(turn(c * (1 + near)), inc);
+				const l = a * 0.5 + b * 0.24 + saw(turn(c * 2 * (1 - far)), inc * 2) * 0.42;
+				const r = b * 0.5 + a * 0.24 + saw(turn(c * 2 * (1 + far)), inc * 2) * 0.42;
+				const fe = this.fenv;
+				this.fenv *= fe0;
+				const g = coef(freq * m0 * (1 + amount * fe * fe), sr);
+				const v = env.next() * level * post;
+				L[i] += la.process(sa.process(l * 0.8 * pre), g, k) * v;
+				R[i] += lb.process(sb.process(r * 0.8 * pre), g, k) * v;
 			}
 		} else if (model === 'pulsar') {
 			const from = Math.min(3, Math.floor(character * 3.999));

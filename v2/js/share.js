@@ -29,8 +29,8 @@ const NOW = { version: GENERATOR_VERSION, INSTRUMENTS, EFFECTS, generateComposit
 
 // A generator and the parameters it knew. Old ones are fetched when a link needs them.
 async function generator(version) {
-	// Version 6 is version 7 that never asks how dark a song is.
-	if (version === 6) return { ...NOW, version, generateComposition: (seed, style, hz) => generateComposition(seed, style, hz, version) };
+	// Versions 6 and 7 are version 8 that asks fewer questions.
+	if (version === 6 || version === 7) return { ...NOW, version, generateComposition: (seed, style, hz) => generateComposition(seed, style, hz, version) };
 	if (version < 3 || version > 5) return NOW;
 	const [made, defs] = await Promise.all(version === 3 ? [import('./gen3/generate.js'), import('./gen3/instruments.js')] : [import('./gen5/generate.js'), import('./gen5/instruments.js')]);
 	return { version, INSTRUMENTS: defs.INSTRUMENTS, EFFECTS: defs.EFFECTS, generateComposition: (seed, style, hz) => made.generateComposition(seed, style, hz, version) };

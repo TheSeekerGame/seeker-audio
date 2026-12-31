@@ -80,6 +80,13 @@ export const MOODS = [
 		harmonics: [1, 9, 21, 3, 27],
 		about: 'fifths over fifths and no third: cold air, a wide view',
 	},
+	// Every fifth in it is pure: it is 1, 3, 9 standing on 1 and once more on 19.
+	{
+		id: 'nocturne',
+		name: 'nocturne',
+		harmonics: [1, 9, 19, 171, 3, 57],
+		about: 'two stacks of pure fifths, on 1 and on 19: 1, 9/8, 19/16, 171/128, 3/2, 57/32',
+	},
 ];
 
 export const DEFAULT_MOOD = 'seeker';

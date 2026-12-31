@@ -98,6 +98,7 @@ export class Song {
 		ctx.beat = 0;
 		ctx.meter = 4;
 		ctx.playing = false;
+		ctx.open = 1;
 		ctx.sources = ctx.sources || new Map();
 		ctx.quality = ctx.quality ?? 2;
 		this.tempo = DEFAULT_TEMPO;
@@ -309,6 +310,26 @@ export class Song {
 		return Math.floor(bar / this.form.bars) % this.form.count;
 	}
 
+	// How open the filters that follow the song are: fully while there is a kick. Where the
+	// kick rests they begin closed and open until it is back. Without one they breathe
+	// over two sections.
+	opening(beat) {
+		const { bars, count } = this.form;
+		let kicks = 0;
+		for (const layer of this.layers) if (layer?.active && layer.hasKick) kicks |= layer.sections;
+		const long = bars * this.meter;
+		if (!kicks) return 0.5 + 0.5 * Math.cos((Math.PI * beat) / long);
+		const has = (s) => (kicks >> (((s % count) + count) % count)) & 1;
+		const block = Math.floor(beat / long + 1e-9);
+		if (count <= 1 || has(block)) return 1;
+		let from = block;
+		let to = block + 1;
+		while (block - from < count && !has(from - 1)) from--;
+		while (to - block < count && !has(to)) to++;
+		// The last bar is as open as what follows it.
+		return Math.min(1, (beat / long - from) / Math.max(0.5, to - from - 1 / bars));
+	}
+
 	// What a bar's pitches are multiplied by.
 	stepAt(bar) {
 		const { steps } = this;
@@ -473,6 +494,7 @@ export class Song {
 		this.kickStrength = 0;
 		// Tuned percussion follows the ground too.
 		ctx.lift = this.stepAt(Math.floor(startBeat / this.meter + 1e-9));
+		ctx.open = ctx.playing ? this.opening(startBeat) : 1;
 
 		for (let i = 0; i < MAX_LAYERS; i++) {
 			const layer = this.layers[i];

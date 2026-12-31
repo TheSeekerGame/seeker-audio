@@ -99,6 +99,7 @@ export const INSTRUMENT_ICONS = {
 	ether: icon('<path d="M3 8c3-2 5 2 8 0s5-2 7 0"/><path d="M5 13c3-2 5 2 8 0s5-2 8 0" opacity=".6"/><path d="M4 18c2-1.500 4 1.500 6 0" opacity=".4"/><path d="M15 18h.01M18 17.500h.01M20 19h.01"/>'),
 	omen: icon('<path d="M3 18c7 0 11-3 12.500-12"/><path d="M15.500 6v12"/><path d="M18 14c1 1 1 3 0 4M20.500 12c1.500 2 1.500 5 0 7" opacity=".5"/>'),
 	strand: icon('<path d="M3 8c6-1.500 12 1.500 18 0M3 12c6 1.500 12-1.500 18 0"/><path d="M3 5.500c6 1 12-1 18 0M3 15c6-1.200 12 1.200 18 0M3 18.500c6 1 12-1 18 0" opacity=".45"/>'),
+	saws: icon('<path d="M3 16l6-8v8l6-8v8l6-8v8"/><path d="M3 20l6-4M9 20l6-4M15 20l6-4" opacity=".45"/>'),
 };
 
 export function iconEl(name) {

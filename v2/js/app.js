@@ -352,6 +352,8 @@ export class App {
 		layer.octave = roleOctave(role, this.comp.root);
 		layer.params = randomParams(engine, rng, role, this.comp.style, temper);
 		layer.sidechain = sidechainFor(this.comp, role, rng);
+		// A line stays where it is while the bass moves under it.
+		if (role === 'arp' && this.comp.harmony.length > 1) layer.follow = false;
 		this.change((comp) => {
 			layer.pattern = generatePattern(comp, layer, rng);
 			fitRegister(comp, layer);

@@ -8,7 +8,7 @@ import { generateComposition, generatePattern, evolvePattern, STYLE_ORDER, STYLE
 import { Rng } from '../js/rng.js';
 import { encode, encodeStored, decode, EarlierLink } from '../js/share.js';
 import { changeBase, cleanComposition, clone } from '../js/state.js';
-import { BASES, isValidTempo, tempoBpm, indexRatio } from '../js/tuning.js';
+import { BASES, isValidTempo, tempoBpm, indexRatio, indexValue } from '../js/tuning.js';
 import { neededSources, makeSource } from '../js/audio/sources.js';
 import { drumRows } from '../js/instruments.js';
 
@@ -137,6 +137,70 @@ test('links from the first SEEKER are recognized and left to it', async () => {
 	await assert.rejects(decode(old), EarlierLink);
 });
 
+test('links of version 7 bring back the same songs', async () => {
+	for (const [link, hash] of [
+		['g7.x.ab.ue7h', '535e0c407d08'],
+		['g7.0-36.2g.0r8f', '6e34dcaa79e5'],
+		['g7.3-42.33p.9unn', '0ca255528b4f'],
+		['g7.10-32.h.d3qw', '30f40a11aaea'],
+		['g7.1.rl.5bhe', '0d1289ff6adb'],
+		['g7.11-42.1g.2ewc', '21ed7323a69d'],
+		['g7.2.7.ydri', 'ca07c9c29e65'],
+		['g7.6-32.hs.slhg', '47519d8b4f72'],
+	]) {
+		const c = await decode(link);
+		assert.ok(!c.outdated, link);
+		assert.equal(createHash('sha1').update(bare(c)).digest('hex').slice(0, 12), hash, link);
+		assert.equal(await encode(c), link);
+	}
+});
+
+test('where version 8 has nothing new to say, it writes what version 7 would', () => {
+	const same = (c) => JSON.stringify({ ...JSON.parse(bare(c)), origin: null });
+	let plain = 0;
+	for (let i = 0; i < 300; i++) {
+		const [now, before] = [8, 7].map((v) => generateComposition(i * 71 + 3, null, BASES[i % 4], v));
+		const fresh = now.mood === 'nocturne' || now.layers.some((l) => l.role === 'arp' || l.params.model === 'haze' || l.params.style === 'tunnel');
+		if (same(now) === same(before)) plain++;
+		assert.ok(!before.layers.some((l) => l.role === 'arp' || l.engine === 'saws' || l.params.model === 'haze' || l.params.style === 'tunnel'));
+		if (fresh) assert.notEqual(same(now), same(before));
+	}
+	assert.ok(plain > 100, `${plain} of 300`);
+});
+
+test('a line runs through a share of the songs, over a bass that moves without it', () => {
+	const often = {};
+	let moving = 0;
+	let filled = 0;
+	let lines = 0;
+	for (let i = 0; i < 840; i++) {
+		const style = STYLE_ORDER[i % STYLE_ORDER.length];
+		const c = generateComposition(i * 613 + 2, style, BASES[i % 4]);
+		const [line, ...more] = c.layers.filter((l) => l.role === 'arp');
+		often[style] = (often[style] || 0) + (line ? 1 / 60 : 0);
+		if (!line) continue;
+		lines++;
+		assert.ok(more.length < 2 && line.sections !== 0);
+		assert.ok(line.sections === -1 || line.sections & 1, 'heard from the first bar');
+		assert.ok(line.sections !== -1, 'and it rests once');
+		const { pattern } = line;
+		const n = c.palette.length;
+		// One note at a time, none of them below the voice's register.
+		assert.equal(new Set(pattern.notes.map((x) => x[0])).size, pattern.notes.length);
+		for (const x of pattern.notes) assert.ok(c.base * 2 ** c.root * indexValue(c.palette, x[1] + line.octave * n) > 150);
+		// With its echo it leaves little out.
+		const heard = new Set(pattern.notes.flatMap((x) => [0, 2, 4].map((d) => (x[0] + d) % pattern.length)));
+		filled += heard.size / pattern.length;
+		if (c.harmony.length < 2) continue;
+		moving++;
+		for (const l of c.layers) if (l.engine !== 'drums') assert.equal(l.follow, l.role === 'bass', `${style} ${l.role}`);
+	}
+	assert.ok(filled / lines > 0.84, `${filled / lines}`);
+	assert.ok(moving / lines > 0.3, `${moving} of ${lines}`);
+	assert.ok(often.house > 0.4 && often.techno > 0.35, JSON.stringify(often));
+	assert.ok(often.seeker < 0.35 && often.ambient < 0.45, JSON.stringify(often));
+});
+
 test('a surprise is sparse, and nothing in it is struck', () => {
 	const struck = new Set(['pluck', 'keys', 'strings']);
 	const tuned = new Set(['glass', 'wood', 'metal', 'water', 'electric', 'skin', 'dust']);
@@ -147,12 +211,12 @@ test('a surprise is sparse, and nothing in it is struck', () => {
 		let rate = 0;
 		for (const l of c.layers) {
 			assert.ok(!struck.has(l.engine), `${l.engine} in ${c.style}`);
-			assert.notEqual(l.role, 'arp');
+			if (l.role === 'arp') assert.equal(l.engine, 'saws');
 			if (l.engine === 'bells') assert.equal(l.params.exciter, 'bow');
 			if (l.engine === 'perc') assert.ok(!tuned.has(l.params.kit), l.params.kit);
 			const names = l.engine === 'drums' ? drumRows(l.params.style) : null;
 			if (names) for (const n of l.pattern.notes) assert.ok(!['tom', 'block', 'ping', 'conga', 'metal', 'anvil', 'pin'].includes(names[n[1]]), names[n[1]]);
-			if (['drums', 'perc', 'bass', 'rattle'].includes(l.engine)) continue;
+			if (['drums', 'perc', 'bass', 'rattle'].includes(l.engine) || l.role === 'arp') continue;
 			const minutes = l.pattern.length / l.pattern.rate / bpm;
 			const starts = [...new Set(l.pattern.notes.map((n) => n[0]))].sort((a, b) => a - b);
 			let playing = 0;

@@ -17,6 +17,7 @@ const LOWEST = 1;
 // the instrument comes. `gain` is what each usually needs, until it has been measured.
 const SOUNDS = {
 	strand: { gain: 0.52, weight: 3, space: 0.55, echo: 0.15, params: { tone: ['strands', 'hollow', 'glass', 'lamp'], color: [0.45, 0.72], spread: [0.25, 0.6], motion: [0.2, 0.6], settle: [0, 0.2], attack: [0.03, 0.14], release: [1.2, 3.2], width: [0.6, 0.95] } },
+	saws: { gain: 1, weight: 2, space: 0.4, echo: 0.45, params: { wave: ['saw', 'hollow', 'glass', 'soft'], color: [0.36, 0.62], bite: [0.2, 0.55], spread: [0.3, 0.65], decay: [0.05, 0.4], body: [0.3, 0.7], stray: [0, 0.2], journey: [0, 0], attack: [0.002, 0.03], release: [0.08, 0.9], width: [0.5, 0.85] } },
 	pad: { gain: 2.5, weight: 2, space: 0.4, echo: 0.2, params: { shape: [0.1, 0.55], interval: ['unison', 'octave', '3/2', '3'], cutoff: [0.24, 0.48], motion: [0.15, 0.6], resonance: [0, 0.35], ensemble: [0.4, 0.9], attack: [0.012, 0.09], release: [0.6, 2.2] } },
 	line: { gain: 0.95, weight: 3, space: 0.5, echo: 0.3, params: { voice: ['hum', 'mouth', 'whistle', 'reed'], color: [0.2, 0.6], air: [0.15, 0.6], slide: [0.25, 0.7], vibrato: [0.15, 0.5], drift: [0.2, 0.6], attack: [0.03, 0.12], release: [0.7, 1.8], width: [0.3, 0.7] } },
 	wind: { gain: 2.4, weight: 2, space: 0.5, echo: 0.25, params: { purity: [0.4, 0.8], reed: [0, 0.5], harmonics: [0.1, 0.55], noise: [0.15, 0.45], tone: [0.25, 0.6], vibrato: [0.1, 0.4], attack: [0.03, 0.12], release: [0.5, 1.6], width: [0.4, 0.8] } },
@@ -29,7 +30,7 @@ const SOUNDS = {
 // The instruments to choose from, and the kinds each comes in. Wind has no such choice of
 // its own, so three places between its knobs stand for one.
 export const ENGINES = Object.keys(SOUNDS);
-const KIND = { strand: 'tone', pad: 'interval', line: 'voice', overtones: 'family', matter: 'material', bloom: 'order', felt: 'prepared' };
+const KIND = { strand: 'tone', saws: 'wave', pad: 'interval', line: 'voice', overtones: 'family', matter: 'material', bloom: 'order', felt: 'prepared' };
 const WINDS = { flute: { purity: 0.78, reed: 0, noise: 0.2 }, reed: { purity: 0.7, reed: 0.5, noise: 0.15 }, breath: { purity: 0.42, reed: 0.1, noise: 0.45 } };
 
 export const kindsOf = (engine) => (engine === 'wind' ? Object.keys(WINDS) : SOUNDS[engine].params[KIND[engine]]);
@@ -42,10 +43,10 @@ export function kindOf({ engine, params }) {
 
 // The same six knobs whatever the instrument; each turns what comes closest to it there.
 const KNOBS = {
-	bright: { strand: 'color', pad: 'cutoff', line: 'color', wind: 'tone', overtones: 'tone', matter: 'color', bloom: 'tone', felt: 'color' },
-	motion: { strand: 'motion', pad: 'motion', line: 'vibrato', wind: 'vibrato', overtones: 'motion', matter: 'motion', bloom: 'motion', felt: 'strings' },
-	swell: { strand: 'attack', pad: 'attack', line: 'attack', wind: 'attack', overtones: 'attack', matter: 'attack', bloom: 'open', felt: 'felt' },
-	fade: { strand: 'release', pad: 'release', line: 'release', wind: 'release', overtones: 'release', matter: 'release', bloom: 'release', felt: 'decay' },
+	bright: { strand: 'color', saws: 'color', pad: 'cutoff', line: 'color', wind: 'tone', overtones: 'tone', matter: 'color', bloom: 'tone', felt: 'color' },
+	motion: { strand: 'motion', saws: 'spread', pad: 'motion', line: 'vibrato', wind: 'vibrato', overtones: 'motion', matter: 'motion', bloom: 'motion', felt: 'strings' },
+	swell: { strand: 'attack', saws: 'attack', pad: 'attack', line: 'attack', wind: 'attack', overtones: 'attack', matter: 'attack', bloom: 'open', felt: 'felt' },
+	fade: { strand: 'release', saws: 'release', pad: 'release', line: 'release', wind: 'release', overtones: 'release', matter: 'release', bloom: 'release', felt: 'decay' },
 };
 // Longer than this a key would no longer answer the finger, or never be done.
 const LONGEST = { swell: 1.5, fade: 10 };

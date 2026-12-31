@@ -58,9 +58,14 @@ const CHARACTER = {
 	breakcore: { bright: 0.65, front: 2, space: -4 },
 };
 const PLAIN = { bright: 0.3, front: 1.5, space: -5 };
+// A song with a line running through it: the line leads, and the beds step behind it.
+const lined = (comp) => comp.layers.some((l) => l.engine === 'saws' && l.role === 'arp');
+const BEHIND = { chords: -4, drone: -4, texture: -4.5 };
 // Distance darkens a song, takes its front away, and puts more of the room around it.
 function characterOf(comp) {
-	const { bright, front, space } = CHARACTER[comp.style] || PLAIN;
+	const { bright: usual, front, space } = CHARACTER[comp.style] || PLAIN;
+	// A line that runs through a song brings light with it.
+	const bright = lined(comp) ? usual + (1 - usual) * 0.6 : usual;
 	const far = comp.space.far || 0;
 	return { bright: bright * (1 - 0.75 * far), front: front * (1 - 0.7 * far), space: space + (1.5 - space) * 0.6 * far };
 }
@@ -99,9 +104,9 @@ const TYPICAL_RETURN = 3.2;
 // only moves their level a little from here.
 const LOUDNESS = { abyss: -18, drift: -15.5, call: -21, sheet: -23, ether: -26, omen: -20 };
 const USUAL = -25;
-const TYPICAL_GAIN = { bells: 7, strings: 4, keys: 6, pluck: 9.5, spectra: 1.5, overtones: 10, pad: 9.5, wind: 11, perc: 9, cloud: 7, rattle: 1.5, matter: -1, line: 4.5, felt: 6.5, motes: 12.5, bloom: 0, abyss: -7, drift: -9.5, call: -4, sheet: -2, ether: 1, omen: -5, strand: -9 };
+const TYPICAL_GAIN = { bells: 7, strings: 4, keys: 6, pluck: 9.5, spectra: 1.5, overtones: 10, pad: 9.5, wind: 11, perc: 9, cloud: 7, rattle: 1.5, matter: -1, line: 4.5, felt: 6.5, motes: 12.5, bloom: 0, abyss: -7, drift: -9.5, call: -4, sheet: -2, ether: 1, omen: -5, strand: -9, saws: 0 };
 // Instruments that may wait for a quiet section before they are heard at all.
-const PATIENT = new Set(['matter', 'line', 'felt', 'motes', 'bloom', 'abyss', 'drift', 'call', 'sheet', 'ether', 'omen', 'strand']);
+const PATIENT = new Set(['matter', 'line', 'felt', 'motes', 'bloom', 'abyss', 'drift', 'call', 'sheet', 'ether', 'omen', 'strand', 'saws']);
 
 const db = (x) => 10 * Math.log10(x + 1e-14);
 const gain = (d) => 10 ** (d / 20);
@@ -195,6 +200,7 @@ function planStrips(comp, heard) {
 	const character = characterOf(comp);
 	const far = comp.space.far || 0;
 	const beaten = comp.layers.some((l) => l.role === 'drums');
+	const behind = lined(comp) ? BEHIND : {};
 	const strips = comp.layers.map((layer, i) => {
 		const target = ROLE_LOUDNESS[layer.role];
 		// Where the front leads, the kick and sub step back a little instead.
@@ -207,8 +213,8 @@ function planStrips(comp, heard) {
 		if (!slow && !far && now < -90) return { gain: PATIENT.has(layer.engine) ? round(gain(TYPICAL_GAIN[layer.engine])) : 1, bands: [] };
 		const offset = (ROLE_OFFSET[comp.style]?.[layer.role] || 0) + (layer.role === 'rattle' ? (HUSHED[layer.params.mode] || 0) / 0.75 : character.front);
 		// A lamp is one plain tone and needs to stand 4 dB under the bed, not 8.
-		const lamp = layer.engine === 'strand' && layer.role === 'melody' ? 3.5 : 0;
-		const back = (((beaten ? OVER_DRUMS : DISTANT)[layer.role] || 0) + (FAINT[layer.engine] || 0)) * far + lamp;
+		const lamp = layer.engine === 'strand' && layer.role === 'melody' ? 3.5 : layer.engine === 'saws' && layer.role === 'arp' ? 3 : 0;
+		const back = (((beaten ? OVER_DRUMS : DISTANT)[layer.role] || 0) + (FAINT[layer.engine] || 0)) * far + lamp + (behind[layer.role] || 0);
 		return { gain: round(gain(clamp(target + offset * 0.75 + back - now, -26, 26))), bands: [] };
 	});
 	const power = comp.layers.map((_, i) => shaped(heard[i].bands, strips[i].gain, []));

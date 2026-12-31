@@ -263,6 +263,37 @@ export const GROOVES = {
 	},
 };
 
+// Every beat a kick and between them hardly anything: one open hat off the beat, a shaker
+// and a knock on either side of it, both far back, and one low knock in the bar. No clap,
+// most of the time. In the last bar the kick stumbles once.
+GROOVES.tunnel = (rng, meter) => {
+	const k = kit();
+	const bar = meter * 4;
+	const bars = [4, 2, 1].find((x) => x * bar <= MAX_STEPS) || 1;
+	const length = bar * bars;
+	const shaker = rng.chance(0.8) ? rng.range(0.36, 0.52) : 0;
+	const ghost = rng.chance(0.75) ? rng.range(0.42, 0.6) : 0;
+	const hats = rng.chance(0.3);
+	const clap = rng.chance(0.28) ? rng.range(0.45, 0.62) : 0;
+	const knock = rng.chance(0.75) ? rng.pick([bar - 7, bar - 6, bar - 9, 6].filter((s) => s > 0 && s % 4)) : -1;
+	const stumble = rng.chance(0.7);
+	for (let b = 0; b < bars; b++) {
+		for (let s = 0; s < bar; s++) {
+			const at = b * bar + s;
+			const side = s % 4;
+			if (side === 0) k.add(at, 0, 0.94);
+			if (side === 2) k.add(at, 4, 0.92);
+			if (side === 1 && shaker) k.add(at, 7, shaker, 0.95);
+			if (side === 3 && ghost) k.add(at, 6, ghost, s === bar - 1 ? 1 : 0.9);
+			if (hats && side !== 2) k.add(at, 3, side ? 0.26 : 0.36, 0.9);
+			if (clap && s % 8 === 4) k.add(at, 2, clap);
+			if (s === knock) k.add(at, 5, 0.6, b % 2 ? 0.8 : 1);
+		}
+	}
+	if (stumble) k.add(length - 2, 0, 0.86);
+	return { rate: 4, length, notes: k.notes };
+};
+
 export function drumPattern(rng, groove, meter = 4) {
 	return (GROOVES[groove] || GROOVES.deep)(rng, meter);
 }
@@ -417,6 +448,152 @@ export function arpPattern(h, rng, { rates = [[4, 6], [2, 2], [3, 1.5], [6, 0.5]
 
 // Bass lines know where the kick is: they start with it (the low end makes both
 // from one wave) or speak in the gaps it leaves.
+// --- Lines that run -----------------------------------------------------------------
+
+// Where a loop can hold the harmony it plays against: whole bars, and the tone the bass
+// stands on in each of them, in cents over the root.
+function stage(h, rate) {
+	const bar = h.meter * rate;
+	const most = Math.max(1, Math.floor(MAX_STEPS / bar));
+	const moves = h.moves?.length > 1 && h.moves.length <= most ? h.moves : [0];
+	const bars = moves.length > 1 ? Math.floor(most / moves.length) * moves.length : most >= 4 ? 4 : most;
+	return { bar, bars, length: bar * bars, grounds: Array.from({ length: bars }, (_, b) => moves[b % moves.length]) };
+}
+
+const centsOf = (h, row) => 1200 * Math.log2(indexValue(h.palette, row));
+
+// The tone a fifth over each ground, all close together, and a few neighbours above them.
+function pedalAndLamps(h, rng, grounds) {
+	const { n } = h;
+	const rows = Array.from({ length: 4 * n }, (_, i) => i - n);
+	const nearest = (want) => rows.reduce((a, b) => (Math.abs(centsOf(h, b) - want) < Math.abs(centsOf(h, a) - want) ? b : a));
+	const first = nearest(centsOf(h, grounds[0]) + 702);
+	const pedals = new Map();
+	for (const g of grounds) {
+		let want = centsOf(h, g) + 702;
+		while (want - centsOf(h, first) > 620) want -= 1200;
+		while (want - centsOf(h, first) < -620) want += 1200;
+		pedals.set(g, nearest(want));
+	}
+	const low = Math.min(...[...pedals.values()].map((r) => centsOf(h, r)));
+	const held = new Set([...pedals.values()]);
+	const over = (from, to) => rows.filter((r) => centsOf(h, r) - low >= from && centsOf(h, r) - low <= to && !held.has(r));
+	let lamps = over(350, 1260);
+	// The root itself is the bass's: over it a lamp says nothing.
+	const rich = lamps.filter((r) => ((r % n) + n) % n !== 0);
+	if (rich.length >= 2) lamps = rich;
+	if (lamps.length < 2) lamps = over(150, 1900);
+	if (!lamps.length) lamps = [first + n];
+	const size = Math.min(lamps.length, rng.pick([3, 3, 3, 4]));
+	const from = rng.int(0, lamps.length - size);
+	return { pedals, lamps: lamps.slice(from, from + size) };
+}
+
+// How the upper voice moves, as places among its tones counted from the top.
+const FALLS = [
+	[1, 2, 1, 2, 0, 1, 0, 1, 2],
+	[1, 2, 0, 1, 2, 1, 0, 1, 2],
+	[2, 1, 2, 0, 1, 2, 0, 1, 1],
+	[0, 1, 2, 1, 0, 1, 2, 1, 2],
+	[1, 1, 2, 0, 0, 1, 2, 0, 2],
+	[0, 2, 1, 2, 0, 2, 1, 0, 1],
+];
+
+// One line heard as two. A low tone, the fifth of whatever the bass is on, walks in twos
+// and threes and keeps out of the kick's way, and moves a step or two before the bass
+// does. Over it a few tones a long way up make a slow tune of their own that hurries
+// toward the end of the loop. Nothing leans on anything: notes are as long and as strong
+// as each other. An echo two steps later fills what the line leaves out, so of several
+// lines the one is kept that leaves the least with it.
+export function pedalPattern(h, rng, { rate = 4 } = {}) {
+	const { bar, bars, length, grounds } = stage(h, rate);
+	const { pedals, lamps } = pedalAndLamps(h, rng, grounds);
+	const strong = new Set([0, Math.floor(h.meter / 2) * rate]);
+	const falls = rng.pick(FALLS);
+	// Over a bass that stays, the low tone may still move once, for the second half.
+	const turned = grounds.every((g) => g === grounds[0]) && bars > 1 && rng.chance(0.55);
+	const own = pedals.get(grounds[0]);
+	const near = [1, 2, -1].map((d) => own + d).filter((r) => Math.abs(centsOf(h, r) - centsOf(h, own)) < 420 && ((r % h.n) + h.n) % h.n !== 0);
+	const other = turned && near.length ? rng.pick(near) : own;
+	const pedalAt = (s) => (turned ? (s % length >= length / 2 ? other : own) : pedals.get(grounds[Math.floor((s % length) / bar)]));
+	let best = null;
+	for (let tries = 0; tries < 14; tries++) {
+		const top = [];
+		let s = rng.pick([rate, rate, rate + Math.ceil(rate / 2), Math.max(1, rate - 1)]);
+		while (s < length - 2) {
+			while (strong.has(s % bar)) s++;
+			top.push(s);
+			const late = s >= length * 0.55;
+			s += Math.max(3, Math.round(bar * (late ? 0.34 : 0.58)) + rng.int(-1, 1));
+		}
+		if (top.length > 1 && length - 1 - top[top.length - 1] < 3) top.pop();
+		top.push(length - 1);
+		const notes = top.map((at, i) => [at, lamps[lamps.length - 1 - Math.min(lamps.length - 1, i === top.length - 1 ? 2 : falls[i % falls.length])], 2, 0.8, 1]);
+		const taken = new Set(top);
+		const lead = rng.pick([1, 2]);
+		for (let at = rng.pick([1, 1, 2]); at < length; ) {
+			const inBar = at % bar;
+			if (taken.has(at) || strong.has(inBar) || (inBar % rate === 0 && rng.chance(0.6))) {
+				at++;
+				continue;
+			}
+			notes.push([at, pedalAt(at + lead), 2, 0.75, 1]);
+			at += rng.pick([2, 2, 3]);
+		}
+		const filled = new Set(notes.flatMap(([at]) => [0, 2, 4].map((d) => (at + d) % length)));
+		const score = filled.size / length - Math.abs(notes.length / length - 0.46) * 0.8;
+		if (!best || score > best.score) best = { score, notes };
+	}
+	// What makes the loop longer than it is: a low note or two that are not always there.
+	const lows = best.notes.filter((x) => x[3] < 0.8);
+	for (let k = rng.int(0, 2); k > 0 && lows.length; k--) rng.pick(lows)[4] = rng.pick([0.5, 0.7]);
+	return { rate, length, notes: best.notes, runs: true };
+}
+
+// Sparks: a tone on every step, in an order that never settles, each with a strength of
+// its own. Far enough back they are more a light than a line.
+export function sparkPattern(h, rng, { rate = 4 } = {}) {
+	const { length, grounds } = stage(h, rate);
+	const { lamps } = pedalAndLamps(h, rng, grounds);
+	const tones = lamps.slice();
+	if (rng.chance(0.5)) tones.push(lamps[0] + h.n);
+	const quiet = rng.chance(0.4);
+	const notes = [];
+	let last = null;
+	for (let s = 0; s < length; s++) {
+		if (quiet && s % rate === 0) continue;
+		const row = rng.pick(tones.filter((r) => r !== last || rng.chance(0.25)).concat(last === null ? tones : []));
+		const at = row ?? tones[0];
+		last = at;
+		notes.push([s, at, 1, vel(rng.range(0.5, 0.82)), rng.chance(0.12) ? 0.6 : 1]);
+	}
+	return { rate, length, notes, runs: true };
+}
+
+// A cell that turns against the bar: low and high by turns, over a rhythm of twos and
+// threes whose length is not the bar's.
+export function weavePattern(h, rng, { rate = 4 } = {}) {
+	const { grounds } = stage(h, rate);
+	const { pedals, lamps } = pedalAndLamps(h, rng, grounds);
+	const low = pedals.get(grounds[0]);
+	const order = rng.pick([[1, 0], [1, 2, 0], [0, 1, 2, 1], [2, 1, 0], [1, 0, 2, 0]]);
+	const colour = order.flatMap((k) => [low, lamps[Math.min(lamps.length - 1, k)]]);
+	if (rng.chance(0.5)) colour.push(low);
+	const length = rng.pick([10, 12, 14, 20, 22, 11, 13]);
+	const hits = Math.max(3, Math.round(length * rng.range(0.4, 0.54)));
+	const out = isorhythm(euclid(hits, length, rng.pick([1, 2])), colour, () => 0.78);
+	for (const x of out.notes) x[2] = 2;
+	return { rate, length: out.length, notes: out.notes, runs: true };
+}
+
+// The bass under a harmony that moves inside the loop: it holds, and moves with the bar.
+export function movingBass(h, rng) {
+	const length = h.meter * 4;
+	const notes = [[0, 0, length, 0.9, 1]];
+	if (h.meter === 4 && rng.chance(0.3)) notes.splice(0, 1, [0, 0, length - 2, 0.9, 1], [length - 2, 0, 2, 0.8, 1]);
+	return { rate: 4, length, notes, whole: true };
+}
+
 export function bassPattern(h, rng, kind) {
 	const { n, fifth } = h;
 	const notes = [];

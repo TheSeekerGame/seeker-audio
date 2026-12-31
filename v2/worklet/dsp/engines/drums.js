@@ -223,13 +223,27 @@ const KITS = {
 			shaker({ hp: 10000, attack: 0.003, decay: [0.012, 0.04] }),
 		],
 	},
+	// A long way down a concrete corridor: a kick that stays flat and then is gone, one
+	// open hat with a note in it, and knocks so quiet they are only the groove.
+	tunnel: {
+		rows: [
+			kick({ drop: 165, dropTime: 0.036, zap: 820, zapTime: 0.0032, hold: 0.12, decay: [0.022, 0.06], drive: 1.1, level: 0.7, click: 0.14, clickHp: 3200, knock: 0.16 }),
+			snare({ body: 0.4, bodyDecay: 0.08, buzz: 0, noise: 0.6, hp: 1700, bp: 4200, q: 0.7, decay: [0.07, 0.18], room: 0.4, snap: 0.2 }),
+			clap({ bursts: 3, spacing: 0.0085, center: 1500, q: 1, tail: [0.09, 0.24], level: 0.7 }),
+			hat({ metal: 0.15, scale: 2, bp: 9000, hp: 5600, closed: [0.02, 0.06], open: [0.1, 0.24], room: 0.2, spark: 0.2 }),
+			hat({ metal: 0.62, scale: 1.82, bp: 6400, hp: 2300, closed: [0.03, 0.07], open: [0.075, 0.2], room: 0.22, spark: 0.45 }),
+			tom({ mult: 3, drop: 2.1, dropTime: 0.016, decay: [0.03, 0.09], r2: 1.5, a2: 0.12, click: 0.12, level: 0.6 }),
+			tom({ mult: 11, drop: 0.5, dropTime: 0.008, decay: [0.014, 0.04], r2: 1.78, a2: 0.5, click: 0.4, level: 0.5 }),
+			shaker({ hp: 5200, attack: 0.015, decay: [0.04, 0.1] }),
+		],
+	},
 };
 
 // How loud each kind of hit should be, in dB, measured as its loudest eighth of a
 // second. A full kick measures about -4 on the same scale. tools/calibrate.mjs
 // finds the gains that get every row of every kit there (trims.js), and
 // tests/dsp.test.mjs checks them.
-export const ROW_LOUDNESS = { snare: -12, clap: -15, snap: -17, rim: -18, hat: -22, 'open hat': -20, tom: -14, block: -19, drop: -20, pin: -21, conga: -16, shaker: -23, metal: -17, anvil: -19, ping: -18, ride: -22, crash: -18, perc: -17, maracas: -23, 'ghost hat': -26, puff: -19, swell: -27 };
+export const ROW_LOUDNESS = { snare: -12, clap: -15, snap: -17, rim: -18, hat: -22, 'open hat': -20, tom: -14, block: -19, drop: -20, pin: -21, conga: -16, shaker: -23, metal: -17, anvil: -19, ping: -18, ride: -22, crash: -18, perc: -17, maracas: -23, 'ghost hat': -26, puff: -19, swell: -27, knock: -20, ghost: -25 };
 // Kits whose snare stands level with the kick.
 export const SNARE_LIFT = { seeker: -3, dnb: 2.5, neuro: 3, metal: 1, deep: -2, micro: -4, soft: -1 };
 

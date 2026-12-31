@@ -49,7 +49,7 @@ function cleanPiece(raw, row) {
 		// Without a kit of its own a piece is the layer's. Kicks are only for the kick's row.
 		part: kit ? (!part === !row ? part : row) : 0,
 		seed: kit ? Math.round(num(raw.seed, 0, SEEDS, 0)) : 0,
-		trim: kit ? pct(raw.trim, 0, 16, 0) : 0,
+		trim: kit ? pct(raw.trim, 0, 24, 0) : 0,
 		pitch: pct(raw?.pitch, -1, 1, 0),
 		tone: pct(raw?.tone, -1, 1, 0),
 		length: pct(raw?.length, -1, 1, 0),

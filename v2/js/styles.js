@@ -3,8 +3,8 @@
 // numbers lean toward what the owner of this instrument likes: dark, deep, and slow
 // under whatever the drums do. A ground that is always there, air around it, one
 // harmony held for the whole song, and once in a while a few notes from far away.
-// Nothing here is struck and nothing runs up and down a chord; the instruments for
-// that are there to be chosen by hand.
+// Nothing here is struck. In a share of the songs one line runs through the night (RUNS,
+// below); in the rest nothing moves faster than the ground.
 //
 // The base (48, 42, 36, or 32 Hz) is never part of a style. It is the listener's
 // choice and every style works on all of them.
@@ -562,11 +562,87 @@ export const TEMPERS = {
 		far: [0.3, 0.6],
 		tide: [0.08, 0.32],
 	},
+	// Four tones that belong to two basses at once. Over 1 they are its fifth, seventh,
+	// ninth, and eleventh; the bass climbs to 19/16 and they are the third, the fifth, the
+	// seventh, and the ninth of that. So the chord never changes and yet everything does.
+	nocturne: {
+		moods: E(['nocturne', 1]),
+		chords: E([[9, 171, 3, 57], 3], [[9, 3, 57], 3], [[3, 57], 2], [[171, 3, 57], 1.5]),
+		ground: E([[3], 3], [[3, 9], 2], [[3, 57], 2]),
+		moves: E([[1, 1, 19, 19], 5], [[1, 19], 1.5], [[1, 1, 19, 57], 2], [[1, 19, 57, 171], 1.5], [[1, 1, 57, 57], 1.2], [[1], 1]),
+		register: { chords: [200, 1500], drone: [125, 900], texture: [240, 2200], melody: [240, 2400] },
+		engines: {
+			drone: E(['strand', 4], ['saws', 2], ['spectra', 2], ['matter', 1]),
+			chords: E(['saws', 5], ['strand', 4], ['pad', 1], ['matter', 0.8]),
+			texture: E(['strand', 3], ['ether', 2.5], ['spectra', 1.5]),
+			melody: E(['strand', 5], ['line', 2.5], ['drift', 1.2], ['wind', 0.8]),
+			guest: E(['strand', 3], ['sheet', 1], ['drift', 1]),
+		},
+		tones: { drone: E(['strands', 4], ['hollow', 3]), chords: E(['strands', 4], ['hollow', 3], ['glass', 1]), texture: E(['glass', 3], ['strands', 2]), melody: E(['lamp', 6], ['glass', 1]) },
+		light: [0.44, 0.72],
+		spaces: E(['hall', 4], ['plate', 1.5], ['mist', 1.5], ['depth', 1.5], ['fog', 1.5]),
+		space: [0.45, 0.72],
+		tone: [0.45, 0.7],
+		shimmer: [0, 0.2],
+		far: [0.25, 0.55],
+		tide: [0.05, 0.25],
+	},
 };
+
+// --- Lines that run ----------------------------------------------------------------
+
+// A share of the songs has one: how often by style, what it is (a pedal with a slow tune
+// over it, a cell that turns against the bar, or sparks on every step), how often sparks
+// join it later, and how light the rest is. Around it the other small things step back.
+export const RUNS = {
+	often: { house: 0.62, techno: 0.56, pulse: 0.6, deep: 0.42, orbit: 0.4, minimal: 0.34, dnb: 0.34, breakcore: 0.34, chime: 0.3, lofi: 0.25, cinematic: 0.25, ambient: 0.22, neuro: 0.2, seeker: 0.16 },
+	kinds: E(['pedal', 6], ['weave', 2], ['spark', 0.8]),
+	joined: 0.42,
+	tempers: E(['nocturne', 5], ['open', 2], ['clear', 1.6], ['amber', 1], ['dark', 1.2]),
+	// Where a temper says nothing of its own, how the bass moves under it.
+	moves: { open: E([[1], 3], [[1, 1, 3, 3], 1.5], [[1, 1, 7, 7], 1.5]), clear: E([[1], 2], [[1, 1, 3, 3], 1.5], [[1, 1, 9, 9], 1.5]), amber: E([[1], 2], [[1, 1, 3, 3], 1.5]) },
+	// The styles that dance may go a little faster with it.
+	tempo: { house: [118, 132], techno: [128, 146], pulse: [118, 142], deep: [112, 130] },
+	plans: E(['full more break drop still break drop grow', 3], ['full break drop more air drop grow', 2.5], ['full still break drop grow air drop', 2], ['full more air drop still break drop', 2]),
+	quieter: { melody: 0.25, perc: 0.7, rattle: 0.6, omen: 0.5, far: 0.5, calm: 0.4 },
+};
+// Songs without one that still stand on two basses.
+export const NOCTURNES = 0.14;
+
+// What came after the styles were written: kits, grooves, and basses. A song from before
+// them must not know, so they are kept apart. `beaten` is how often a song may use them.
+const NEWER = {
+	house: { kits: E(['tunnel', 5]), grooves: E(['tunnel', 1.3]), models: E(['haze', 3]) },
+	techno: { kits: E(['tunnel', 5]), grooves: E(['tunnel', 1.4]), models: E(['haze', 2.5]) },
+	pulse: { kits: E(['tunnel', 4]), grooves: E(['tunnel', 5]), models: E(['haze', 2.5]) },
+	deep: { kits: E(['tunnel', 4]), grooves: E(['tunnel', 5]), models: E(['haze', 2.5]) },
+	minimal: { kits: E(['tunnel', 2]), grooves: E(['tunnel', 0.6]), models: E(['haze', 1.2]) },
+	orbit: { kits: E(['tunnel', 2.5]), grooves: E(['tunnel', 1.6]), models: E(['haze', 1.5]) },
+	seeker: { kits: E(['tunnel', 0.8]), models: E(['haze', 2]) },
+	cinematic: { models: E(['haze', 1.5]) },
+	ambient: { models: E(['haze', 1]) },
+	dnb: { models: E(['haze', 1.5]) },
+	breakcore: { models: E(['haze', 1.2]) },
+	lofi: { models: E(['haze', 1]) },
+};
+export const BEATEN = { run: 0.8, still: 0.45 };
+const widened = new Map();
+export function widen(style) {
+	const more = style && NEWER[style.id];
+	if (!more) return style;
+	if (!widened.has(style.id)) {
+		const both = (key) => [...style[key], ...(more[key] || [])];
+		widened.set(style.id, { ...style, kits: both('kits'), grooves: both('grooves'), bass: { ...style.bass, models: [...style.bass.models, ...more.models] }, beats: !!more.grooves });
+	}
+	return widened.get(style.id);
+}
 
 // Ranges a temper lays over an instrument's own, by role. `light` in a temper is the
 // brightness of its strands.
 export const LIT = {
+	saws: {
+		chords: { color: [0.3, 0.54], width: [0.7, 1] },
+	},
 	strand: {
 		drone: { spread: [0.25, 0.65], motion: [0.2, 0.6], settle: [0, 0.2], attack: [1.5, 4], release: [4, 9], width: [0.6, 0.95] },
 		chords: { spread: [0.25, 0.7], motion: [0.15, 0.55], settle: [0, 0.2], attack: [1.2, 4], release: [4, 9], width: [0.7, 1] },
@@ -614,8 +690,7 @@ export const STYLE_ORDER = ['seeker', 'ambient', 'deep', 'techno', 'orbit', 'min
 export const ROLE_ENGINES = {
 	melody: LINES,
 	chords: BEDS,
-	// Only for a layer added by hand.
-	arp: E(['felt', 3], ['bells', 2], ['motes', 2]),
+	arp: E(['saws', 8], ['felt', 1], ['bells', 0.7], ['motes', 0.7]),
 	bass: E(['bass', 1]),
 	drone: DRONES,
 	texture: AIRS,
@@ -628,6 +703,13 @@ export const ROLE_ENGINES = {
 
 // Ranges per role that narrow an instrument's general ones.
 export const ROLE_SOUND = {
+	saws: {
+		arp: { wave: E(['saw', 7], ['hollow', 1.4], ['glass', 1], ['soft', 0.6]), color: [0.48, 0.74], bite: [0.32, 0.62], spread: [0.36, 0.7], decay: [0.035, 0.1], body: [0.3, 0.56], stray: [0, 0.14], journey: [0.45, 0.95], attack: [0.001, 0.004], release: [0.012, 0.05], width: [0.45, 0.8] },
+		chords: { wave: E(['saw', 4], ['soft', 2], ['hollow', 2], ['glass', 0.8]), color: [0.24, 0.46], bite: [0, 0.12], spread: [0.1, 0.3], decay: [0.8, 2.5], body: [0.75, 1], stray: [0, 0.1], journey: [0, 0.4], attack: [0.8, 3.5], release: [2.5, 7], width: [0.6, 1] },
+		drone: { wave: E(['soft', 3], ['saw', 2], ['hollow', 2]), color: [0.12, 0.34], bite: [0, 0.1], spread: [0.08, 0.24], decay: [1, 3], body: [0.8, 1], stray: [0, 0.1], journey: [0, 0.3], attack: [1.5, 4], release: [3, 8], width: [0.5, 0.9] },
+		texture: { wave: E(['glass', 3], ['soft', 2], ['saw', 1]), color: [0.3, 0.55], bite: [0, 0.15], spread: [0.2, 0.5], decay: [1, 3], body: [0.6, 1], stray: [0, 0.3], journey: [0, 0.5], attack: [2, 5], release: [4, 9], width: [0.8, 1] },
+		melody: { wave: E(['soft', 3], ['glass', 2], ['hollow', 2]), color: [0.25, 0.5], bite: [0.05, 0.3], spread: [0.1, 0.35], decay: [0.4, 1.5], body: [0.4, 0.8], stray: [0, 0.2], journey: [0, 0.4], attack: [0.06, 0.4], release: [1, 4], width: [0.6, 0.95] },
+	},
 	bells: {
 		arp: { decay: [0.5, 2.8], hardness: [0.1, 0.5], exciter: E(['mallet', 9], ['brush', 1]), material: E(['metal', 5], ['wood', 4], ['handpan', 1.5], ['kalimba', 0.7], ['bowl', 1]) },
 		// A surprise only ever bows them.
@@ -683,6 +765,10 @@ export const ROLE_SOUND = {
 	perc: { perc: { kit: E(['breath', 4], ['ash', 3], ['thud', 3]), snap: [0.2, 0.6] } },
 };
 
+// The same instrument as sparks, and as a line in slow music.
+export const SPARKS = { wave: E(['saw', 4], ['glass', 2], ['hollow', 1.5]), color: [0.42, 0.66], bite: [0.35, 0.7], decay: [0.018, 0.045], body: [0, 0.1], stray: [0.4, 0.9], release: [0.01, 0.03], width: [0.7, 1] };
+export const SLOW_LINE = { decay: [0.09, 0.32], release: [0.06, 0.4], color: [0.4, 0.62], bite: [0.2, 0.5], attack: [0.002, 0.012] };
+
 export const STYLE_SOUND = {
 	drums: {
 		seeker: { decay: [0.25, 0.6], punch: [0.38, 0.58], tone: [0.38, 0.52], orbit: [5, 5] },
@@ -708,6 +794,7 @@ export const RATTLE_SOUND = {
 
 // Ranges that suit each bass model.
 export const BASS_SOUND = {
+	haze: { character: [0.25, 0.7], cutoff: [0.14, 0.4], envelope: [0, 0.15], drive: [0, 0.25], top: [0.45, 0.72], warmth: [0, 0.25], decay: [0.6, 1.8] },
 	silk: { character: [0.42, 0.68], cutoff: [0.28, 0.5], envelope: [0.35, 0.62], drive: [0.2, 0.6], warmth: [0, 0.12], decay: [0.25, 0.55], sub: [0.78, 0.92], top: [0.45, 0.6] },
 	twin: { character: [0.25, 0.75], cutoff: [0.12, 0.4], envelope: [0, 0.15], drive: [0, 0.25], top: [0.45, 0.75], warmth: [0, 0.2], decay: [0.6, 1.8] },
 	deep: { character: [0.1, 0.6], cutoff: [0.12, 0.4], envelope: [0, 0.2], top: [0.35, 0.65], drive: [0, 0.35], warmth: [0.15, 0.5], decay: [0.3, 1.2] },
@@ -729,7 +816,7 @@ export const SILKEN = { seeker: 0.36, ambient: 0.45, deep: 0.36, techno: 0.25, o
 // Effects a layer may be given: [effect, probability]. At most two are kept.
 export const ROLE_EFFECTS = {
 	melody: E(['tape', 0.35], ['smear', 0.12], ['chorus', 0.06], ['slip', 0.04]),
-	arp: E(['slip', 0.26], ['tape', 0.25], ['filter', 0.15], ['smear', 0.1]),
+	arp: E(['tape', 0.14], ['phaser', 0.12], ['smear', 0.08], ['slip', 0.07]),
 	chords: E(['smear', 0.2], ['phaser', 0.12]),
 	drone: E(['smear', 0.14], ['phaser', 0.12]),
 	texture: E(['smear', 0.2], ['phaser', 0.1]),

@@ -23,6 +23,7 @@ import { SheetEngine } from './sheet.js';
 import { EtherEngine } from './ether.js';
 import { OmenEngine } from './omen.js';
 import { StrandEngine } from './strand.js';
+import { SawsEngine } from './saws.js';
 
 export const ENGINES = {
 	bells: BellsEngine,
@@ -50,6 +51,7 @@ export const ENGINES = {
 	ether: EtherEngine,
 	omen: OmenEngine,
 	strand: StrandEngine,
+	saws: SawsEngine,
 };
 
 export function createEngine(id, sr, ctx) {

@@ -23,6 +23,7 @@ export const DRUM_KIT_ROWS = {
 	dnb: ['kick', 'snare', 'clap', 'hat', 'open hat', 'perc', 'ride', 'shaker'],
 	neuro: ['kick', 'snare', 'clap', 'hat', 'open hat', 'metal', 'pin', 'shaker'],
 	micro: ['kick', 'snare', 'rim', 'hat', 'open hat', 'drop', 'pin', 'shaker'],
+	tunnel: ['kick', 'snare', 'clap', 'hat', 'open hat', 'knock', 'ghost', 'shaker'],
 };
 
 export function drumRows(kit) {
@@ -142,13 +143,13 @@ export const INSTRUMENTS = {
 	},
 	bass: {
 		name: 'bass',
-		about: 'thirteen basses, every harmonic locked to one sub',
+		about: 'fourteen basses, every harmonic locked to one sub',
 		params: [
-			choice('model', 'model', ['deep', 'twin', 'analog', 'acid', 'square', 'fm', 'reese', 'liquid', 'grit', 'fold', 'pulsar', 'neuro', 'silk'], 'deep', { main: true }),
+			choice('model', 'model', ['deep', 'twin', 'analog', 'acid', 'square', 'fm', 'reese', 'liquid', 'grit', 'fold', 'pulsar', 'neuro', 'silk', 'haze'], 'deep', { main: true }),
 			p('character', 'character', 0, 1, 0.4, {
 				main: true,
 				rand: [0.1, 0.75],
-				labels: { deep: 'harmonics', twin: 'drift', analog: 'shape', acid: 'resonance', square: 'pulse', fm: 'harmonic', reese: 'movement', liquid: 'movement', grit: 'grit', fold: 'octave', pulsar: 'vowel', neuro: 'movement', silk: 'glow' },
+				labels: { deep: 'harmonics', twin: 'drift', analog: 'shape', acid: 'resonance', square: 'pulse', fm: 'harmonic', reese: 'movement', liquid: 'movement', grit: 'grit', fold: 'octave', pulsar: 'vowel', neuro: 'movement', silk: 'glow', haze: 'beating' },
 			}),
 			p('cutoff', 'brightness', 0, 1, 0.35, { main: true, rand: [0.15, 0.55] }),
 			p('sub', 'sub', 0, 1, 0.8, { main: true, rand: [0.7, 0.95] }),
@@ -179,10 +180,10 @@ export const INSTRUMENTS = {
 	},
 	drums: {
 		name: 'drums',
-		about: 'eleven kits, their kick made by the same oscillator as the sub',
+		about: 'twelve kits, their kick made by the same oscillator as the sub',
 		drums: true,
 		params: [
-			choice('style', 'kit', ['seeker', 'deep', 'soft', '808', 'lofi', 'metal', 'club', 'techno', 'dnb', 'neuro', 'micro'], 'deep', { main: true }),
+			choice('style', 'kit', ['seeker', 'deep', 'soft', '808', 'lofi', 'metal', 'club', 'techno', 'dnb', 'neuro', 'micro', 'tunnel'], 'deep', { main: true }),
 			p('tone', 'tone', 0, 1, 0.5, { main: true, rand: [0.3, 0.7] }),
 			p('decay', 'decay', 0, 1, 0.45, { main: true, rand: [0.2, 0.7] }),
 			p('punch', 'punch', 0, 1, 0.45, { main: true, rand: [0.25, 0.7] }),
@@ -415,11 +416,30 @@ export const INSTRUMENTS = {
 			p('release', 'leave', 0.1, 16, 5, { curve: 'exp', unit: 's', rand: [3, 9] }),
 			p('width', 'width', 0, 1, 0.8, { rand: [0.6, 1] }),
 		],
+	},	saws: {
+		name: 'saws',
+		about: 'a few saws a little apart, short for lines that run, long for a bed',
+		params: [
+			choice('wave', 'wave', ['saw', 'hollow', 'glass', 'soft'], 'saw', { main: true, randWeights: [6, 2, 1.5, 1.5] }),
+			p('color', 'brightness', 0, 1, 0.5, { main: true, rand: [0.3, 0.68] }),
+			p('bite', 'bite', 0, 1, 0.5, { main: true, rand: [0.2, 0.7] }),
+			p('spread', 'spread', 0, 1, 0.55, { main: true, rand: [0.25, 0.75] }),
+			p('decay', 'decay', 0.015, 3, 0.06, { curve: 'exp', unit: 's', rand: [0.03, 0.2] }),
+			p('body', 'body', 0, 1, 0.5, { rand: [0.2, 0.75] }),
+			// How far each note's brightness strays from the last.
+			p('stray', 'stray', 0, 1, 0.1, { rand: [0, 0.4] }),
+			// How far the filter closes when the kick goes, to open again until it is back.
+			p('journey', 'journey', 0, 1, 0.5, { rand: [0.2, 0.9] }),
+			p('attack', 'attack', 0.001, 8, 0.002, { curve: 'exp', unit: 's', rand: [0.001, 0.006] }),
+			p('release', 'release', 0.005, 12, 0.02, { curve: 'exp', unit: 's', rand: [0.01, 0.09] }),
+			p('width', 'width', 0, 1, 0.75, { rand: [0.5, 1] }),
+		],
 	},
+
 };
 
 // New instruments go at the end: share links store one by its position here.
-export const INSTRUMENT_ORDER = ['bells', 'strings', 'keys', 'pluck', 'spectra', 'overtones', 'pad', 'bass', 'wind', 'drums', 'perc', 'cloud', 'rattle', 'matter', 'line', 'felt', 'motes', 'bloom', 'abyss', 'drift', 'call', 'sheet', 'ether', 'omen', 'strand'];
+export const INSTRUMENT_ORDER = ['bells', 'strings', 'keys', 'pluck', 'spectra', 'overtones', 'pad', 'bass', 'wind', 'drums', 'perc', 'cloud', 'rattle', 'matter', 'line', 'felt', 'motes', 'bloom', 'abyss', 'drift', 'call', 'sheet', 'ether', 'omen', 'strand', 'saws'];
 
 // A knob position in [0, 1] for a value, following the parameter's curve.
 export function toNorm(param, value) {

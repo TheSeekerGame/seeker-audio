@@ -144,7 +144,7 @@ export function weighPiece(params, row, piece) {
 	for (let k = 0; k < 5; k++) {
 		const now = hitLoudness('drums', plain, row, 0.85, { ...quick, pieces: { [row]: { ...piece, trim, volume: PIECE_VOLUME.default, hold: null } } });
 		const step = 10 ** ((target - now) / 20);
-		trim = Math.min(16, Math.max(0.05, trim * step));
+		trim = Math.min(24, Math.max(0.05, trim * step));
 		if (Math.abs(target - now) < 0.2) break;
 	}
 	return Math.round(trim * 100) / 100;
