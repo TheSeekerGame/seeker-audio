@@ -7,7 +7,7 @@ import { Flow } from './flow.js';
 import { Recorder } from './audio/recorder.js';
 import { cleanComposition, clone, isDrums, changeBase, MAX_LAYERS, newLayer, LAYER_COLORS } from './state.js';
 import { generatePattern, generateHarmony, evolvePattern, randomParams, randomEffectParams, pickEngine, roleOctave, fitRegister, temperOf, sidechainFor, STYLE_ORDER } from './generate.js';
-import { Rng } from './rng.js';
+import { Rng, randomSeed } from './rng.js';
 import { encodeStored } from './share.js';
 import { saveCurrent, saveLocks, loadLocks, prefs, setPref } from './storage.js';
 import { instrumentDefaults, effectDefaults } from './instruments.js';
@@ -132,10 +132,15 @@ export class App {
 	scheduleApply() {
 		if (this.applyQueued) return;
 		this.applyQueued = true;
-		requestAnimationFrame(() => {
-			this.applyQueued = false;
-			this.audio.apply(this.comp);
-		});
+		requestAnimationFrame(() => this.applyNow());
+	}
+
+	// What is changed reaches the sound at once. A note played to hear a change must come
+	// after it, or it is still the old sound.
+	applyNow() {
+		if (!this.applyQueued) return;
+		this.applyQueued = false;
+		this.audio.apply(this.comp);
 	}
 
 	scheduleSave() {
@@ -496,11 +501,12 @@ export class App {
 
 	// --- Pieces of a kit ---------------------------------------------------------
 
-	// Plays a piece once, unless the song is about to.
+	// Plays a piece once, unless the song is about to: it has notes, and this section has it.
 	hearPiece(index, row, always = false) {
 		const layer = this.comp.layers[index];
 		if (!layer) return;
-		if (!always && this.audio.playing && layer.pattern.notes.some((x) => x[1] === row)) return;
+		const here = layer.sections === -1 || (layer.sections >> Math.max(0, this.section ?? 0)) & 1;
+		if (!always && this.audio.playing && here && layer.pattern.notes.some((x) => x[1] === row)) return;
 		const key = 9000 + row;
 		this.liveNote(row, key, true, index, 0.8);
 		setTimeout(() => this.liveNote(row, key, false, index), 220);
@@ -508,7 +514,7 @@ export class App {
 
 	// Gives a piece another sound, at the level of the kit's own, and remembers the last.
 	async givePiece(layer, row, sound) {
-		const trim = sound.kit ? await this.mixer.weigh({ ...layer.params, ...sound.hold }, row, sound).catch(() => 0) : 0;
+		const trim = sound.trim ? sound.trim : sound.kit ? await this.mixer.weigh({ ...layer.params, ...sound.hold }, row, sound).catch(() => 0) : 0;
 		const index = this.comp.layers.findIndex((l) => l.id === layer.id);
 		const now = this.comp.layers[index];
 		if (now?.engine !== 'drums') return -1;
@@ -518,11 +524,18 @@ export class App {
 		return index;
 	}
 
+	// One that is plainly not the one before it.
+	otherSound(layer, row) {
+		const now = pieceOf(layer, row);
+		const seed = randomSeed();
+		return this.mixer.another(layer.params, row, now, seed).catch(() => rollSound(row, new Rng(seed), now));
+	}
+
 	// Another sound for one piece of the kit.
 	async rollPiece(index, row) {
 		const layer = this.comp.layers[index];
 		if (!layer || this.held(`piece:${row}`, layer, 'this piece')) return;
-		const at = await this.givePiece(layer, row, rollSound(row, new Rng(), pieceOf(layer, row)));
+		const at = await this.givePiece(layer, row, await this.otherSound(layer, row));
 		if (at < 0) return;
 		this.hearPiece(at, row);
 		this.notify();
@@ -621,7 +634,10 @@ export class App {
 	async liveNote(row, key, on, index = this.liveLayerIndex(), vel = 0.8) {
 		if (index < 0) return;
 		await this.ensureAudio();
-		if (on) this.audio.noteOn(index, row, key, vel);
+		if (on) {
+			this.applyNow();
+			this.audio.noteOn(index, row, key, vel);
+		}
 		else this.audio.noteOff(index, key);
 	}
 

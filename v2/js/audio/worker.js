@@ -4,7 +4,7 @@
 import { automix, MIX_SR } from './automix.js';
 import { makeSource, neededSources } from './sources.js';
 import { renderStems } from './stems.js';
-import { weighPiece, weighKeys } from './hit.js';
+import { weighPiece, weighKeys, anotherPiece } from './hit.js';
 
 // Sources made for measuring, kept while there is room.
 const KEEP = 40;
@@ -24,13 +24,14 @@ function sourcesFor(comp) {
 	return out;
 }
 
-self.onmessage = async ({ data: { id, job, comp, source, sr, options, params, row, piece, sound } }) => {
+self.onmessage = async ({ data: { id, job, comp, source, sr, options, params, row, piece, sound, seed } }) => {
 	try {
 		if (job === 'mix') self.postMessage({ id, result: automix(comp, sourcesFor(comp)) });
 		else if (job === 'source') {
 			const s = makeSource(source, sr);
 			self.postMessage({ id, result: s }, s ? [s.data.buffer, ...(s.right && s.right.buffer !== s.data.buffer ? [s.right.buffer] : [])] : []);
 		} else if (job === 'weigh') self.postMessage({ id, result: weighPiece(params, row, piece) });
+		else if (job === 'another') self.postMessage({ id, result: anotherPiece(params, row, piece, seed) });
 		else if (job === 'weigh-keys') self.postMessage({ id, result: weighKeys(sound) });
 		else if (job === 'stems') {
 			const result = renderStems(comp, { ...options, sources: sourcesFor(comp), onProgress: (progress) => self.postMessage({ id, progress }) });

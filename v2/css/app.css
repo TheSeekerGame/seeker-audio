@@ -702,6 +702,27 @@ a.menu-item {
 	color: var(--muted);
 }
 
+/* Over a button that was just pressed. */
+.flash {
+	position: fixed;
+	z-index: 95;
+	pointer-events: none;
+	background: #fff;
+	animation: flash 0.38s ease-out forwards;
+}
+
+@keyframes flash {
+	from {
+		opacity: 0.75;
+		box-shadow: 0 0 0 0 #ffffffb0;
+	}
+
+	to {
+		opacity: 0;
+		box-shadow: 0 0 0 9px #ffffff00;
+	}
+}
+
 /* ---------- layers ---------- */
 
 .layers {
@@ -2013,6 +2034,10 @@ a.menu-item {
 	*::after {
 		animation: none !important;
 		transition: none !important;
+	}
+
+	.flash {
+		opacity: 0.4;
 	}
 
 	.invite::after {

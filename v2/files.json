@@ -1,5 +1,5 @@
 {
-	"version": "24b19aac70eb",
+	"version": "f11a6c0c1050",
 	"files": [
 		"css/app.css",
 		"index.html",
@@ -51,6 +51,7 @@
 		"js/ui/drag.js",
 		"js/ui/editor.js",
 		"js/ui/field.js",
+		"js/ui/flash.js",
 		"js/ui/grid.js",
 		"js/ui/knob.js",
 		"js/ui/layers.js",

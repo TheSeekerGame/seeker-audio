@@ -7,7 +7,7 @@ import { cleanComposition, clone, audibleLayers } from '../js/state.js';
 import { generateComposition } from '../js/generate.js';
 import { encode, encodeStored, decode, pack } from '../js/share.js';
 import { mixKey } from '../js/audio/automix.js';
-import { hitLoudness, weighPiece } from '../js/audio/hit.js';
+import { hitLoudness, weighPiece, anotherPiece, hitPicture, hitDistance } from '../js/audio/hit.js';
 import { rollSound, setPiece, pieceOf, soundOf, heldPiece, heardRows, releaseHold, OWN_SOUND } from '../js/pieces.js';
 import { Trails } from '../js/trails.js';
 import { Locks, keepLocked, drawSong, keepNotes, keepSound, refitPattern } from '../js/locks.js';
@@ -276,4 +276,21 @@ test('pieces can change while the song plays', () => {
 	for (let i = 0; i < L.length; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
 	assert.ok(peak > 0.1 && peak <= 1, String(peak));
 	assert.ok(energy({ L, R }, 0, SR / 4) > 0);
+});
+
+test('another sound for a piece is plainly another, at the level of the kit', () => {
+	const layer = generateComposition(3, 'seeker', 48).layers.find((l) => l.engine === 'drums');
+	for (let row = 0; row < 8; row++) {
+		const far = [];
+		for (let seed = 1; seed <= 6; seed++) {
+			const now = pieceOf(layer, row);
+			const next = anotherPiece(layer.params, row, now, seed);
+			assert.deepEqual(anotherPiece(layer.params, row, now, seed), next, 'the same seed, the same sound');
+			const before = hitPicture(layer.params, row, now);
+			setPiece(layer, row, next);
+			far.push(hitDistance(before, hitPicture(layer.params, row, pieceOf(layer, row))));
+		}
+		assert.ok(Math.min(...far) > 2, `row ${row}: ${far.map((x) => x.toFixed(1))}`);
+		assert.ok(far.sort((a, b) => a - b)[3] > 5, `row ${row}: ${far.map((x) => x.toFixed(1))}`);
+	}
 });

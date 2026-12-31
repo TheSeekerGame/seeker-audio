@@ -9,6 +9,7 @@ import { Layers } from './ui/layers.js';
 import { Editor } from './ui/editor.js';
 import { Listen } from './ui/listen.js';
 import { bindLocks } from './ui/lock.js';
+import { bindFlash } from './ui/flash.js';
 import { h, toast } from './ui/dom.js';
 import { generateComposition } from './generate.js';
 import { decode, payloadFromLocation, EarlierLink } from './share.js';
@@ -179,6 +180,7 @@ class Views {
 async function boot() {
 	const { comp, from } = await initialSong();
 	const listening = from === 'link';
+	bindFlash();
 	const app = new App(comp, { back: from === 'saved', listening });
 	app.say = toast;
 	const views = new Views(app);

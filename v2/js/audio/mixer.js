@@ -177,6 +177,11 @@ export class Mixer {
 		return this.tables.run({ job: 'weigh', params: { ...params }, row, piece: { ...piece } }, URGENT);
 	}
 
+	// Another sound for a piece, plainly different from the one it has now, at its level.
+	another(params, row, now, seed) {
+		return this.tables.run({ job: 'another', params: { ...params }, row, piece: { ...now }, seed }, URGENT);
+	}
+
 	// The same for an instrument under the keys (js/perform.js).
 	weighKeys(sound) {
 		return this.tables.run({ job: 'weigh-keys', sound: JSON.parse(JSON.stringify(sound)) }, URGENT);
