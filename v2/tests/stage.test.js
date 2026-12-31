@@ -8,7 +8,8 @@ import { Sweep, KEYS } from '../worklet/dsp/stage.js';
 import { generateComposition } from '../js/generate.js';
 import { makeSource, neededSources } from '../js/audio/sources.js';
 import { weighKeys } from '../js/audio/hit.js';
-import { drawSound, keysOf, tonesOf, COLUMNS, ROWS } from '../js/perform.js';
+import { drawSound, keysOf, tonesOf, turnsOf, COLUMNS, ROWS, Performance } from '../js/perform.js';
+import { tempoBpm } from '../js/tuning.js';
 import { indexFrequency, isHarmonicRate } from '../js/tuning.js';
 import { Rng } from '../js/rng.js';
 
@@ -189,4 +190,140 @@ test('another sound takes over without a break in the old one', () => {
 	assert.equal(studio.console.stage.keys.leaving.length, 0);
 	assert.ok(level(out[0], 0.8, 0.9) > -60, 'it rings on for a moment');
 	assert.ok(out[0].every(Number.isFinite));
+});
+
+test('basses stay out of what is thrown', () => {
+	// A deep tone and a high one on one layer, thrown fully: only the high one is.
+	const { studio } = render(song(5), 0.1, (st, b) => b === 0 && st.handle({ type: 'stage', index: 0, space: 1, echo: 1 }));
+	const { stage } = studio.console;
+	const through = (hz) => {
+		const out = [0, 1, 2].map(() => new Float32Array(B));
+		let most = 0;
+		for (let b = 0; b < 400; b++) {
+			for (const x of stage.tossed) for (let i = 0; i < B; i++) x[i] = Math.sin((2 * Math.PI * hz * (b * B + i)) / SR);
+			stage.tossing = SR;
+			out.forEach((x) => x.fill(0));
+			stage.land(...out, B);
+			if (b > 200) most = Math.max(most, ...out.map((x) => Math.max(...x)));
+		}
+		return 20 * Math.log10(most);
+	};
+	assert.ok(through(60) < -40 && through(120) < -20);
+	assert.ok(through(1000) > -0.5);
+});
+
+// A performer in front of the real sound, hearing it a little late, as one does.
+function perform({ comp, sources }, from, beats, act) {
+	const studio = new Studio(SR, { sources, quality: 2 });
+	for (const msg of songMessages(comp)) studio.handle(msg);
+	studio.handle({ type: 'play' });
+	studio.ctx.beat = from;
+	const bpm = tempoBpm(comp.tempo, comp.base);
+	const late = (0.06 * bpm) / 60;
+	const audio = { bpm, stage: (msg) => studio.handle(msg), beatNow: () => (studio.ctx.playing ? Math.max(0, studio.ctx.beat - late) : null) };
+	const performance = new Performance({ comp, audio, mixer: {} });
+	const blocks = Math.floor((((beats * 60) / bpm) * SR) / B);
+	const out = new Float32Array(blocks * B);
+	const [l, r] = [new Float32Array(B), new Float32Array(B)];
+	const at = [];
+	const landed = [];
+	for (let b = 0; b < blocks; b++) {
+		act?.(performance, audio.beatNow(), studio);
+		for (const x of performance.landed(audio.beatNow())) landed.push([...x, audio.beatNow()]);
+		at.push(studio.ctx.beat);
+		studio.render(l, r, B);
+		studio.song.notes.length = 0;
+		out.set(l, b * B);
+	}
+	const db = (a, z) => {
+		const i = at.findIndex((x) => x >= a);
+		const j = at.findIndex((x) => x >= z);
+		let sum = 0;
+		for (let k = i * B; k < j * B; k++) sum += out[k] ** 2;
+		return 10 * Math.log10(sum / ((j - i) * B) + 1e-14);
+	};
+	return { db, landed, performance, studio };
+}
+
+// A song with a drop after a break: [song, the drop's beat].
+function withDrop(seed) {
+	const s = song(seed);
+	const turns = turnsOf(s.comp);
+	const k = turns.findIndex((x, i) => i > 0 && x === 'drop');
+	return k < 0 ? null : [s, k * s.comp.form.bars * s.comp.meter];
+}
+
+// Holds a slider from one beat to another, on the way up all the while.
+const sweep = (index, part, a, z, top = 0.7) => {
+	let on = false;
+	let done = false;
+	return (performance, beat) => {
+		if (!on && !done && beat >= a) {
+			on = true;
+			performance.grab(index, part);
+		}
+		if (on && beat < z) performance.hold(index, part, (top * (beat - a)) / (z - a));
+		if (on && beat >= z) {
+			on = false;
+			done = true;
+			performance.waits = performance.letGo(index, part);
+		}
+	};
+};
+
+test('a build-up lets go right on the drop, however early or late the finger does', () => {
+	let tried = 0;
+	for (let seed = 1; seed < 60 && tried < 3; seed++) {
+		const found = withDrop(seed);
+		if (!found) continue;
+		const [s, drop] = found;
+		const from = drop - 10;
+		const plain = perform(s, from, 12);
+		// Begun in the middle of its long notes, many a break is silent here.
+		if (plain.db(drop - 0.6, drop - 0.2) < -40) continue;
+		tried++;
+		for (const end of [drop - 2, drop - 0.4, drop + 1.5]) {
+			const { db, landed, performance, studio } = perform(s, from, 12, sweep(-1, 'filter', drop - 9, end));
+			assert.equal(!!performance.waits, end < drop, `song ${seed}, let go at ${end - drop}`);
+			// Until just before, the lows are held back; from the first hit everything is there.
+			assert.ok(Math.abs(db(drop, drop + 0.5) - plain.db(drop, drop + 0.5)) < 1, `song ${seed}, let go at ${end - drop}: the first hit ${db(drop, drop + 0.5).toFixed(1)} against ${plain.db(drop, drop + 0.5).toFixed(1)} dB`);
+			assert.ok(db(drop - 0.6, drop - 0.2) < plain.db(drop - 0.6, drop - 0.2) - 1, `song ${seed}, let go at ${end - drop}: still held before it`);
+			assert.equal(landed.length, 1);
+			assert.ok(landed[0][2] >= drop && landed[0][2] < drop + 0.05);
+			assert.equal(performance.holds.size + studio.console.stage.ends.length, 0);
+		}
+	}
+	assert.equal(tried, 3);
+});
+
+test('nothing waits for a drop that was not being built up to', () => {
+	const [s, drop] = Array.from({ length: 40 }, (_, i) => withDrop(i + 1)).find(Boolean);
+	const { meter } = s.comp;
+	const cases = {
+		'a short stab just before': [drop - 1.4, drop - 0.9, false],
+		'let go long before': [drop - 9.5, drop - meter - 0.5, false],
+		'a short hold, let go well before': [drop - 5, drop - 2.5, false],
+	};
+	for (const [name, [a, z, waits]] of Object.entries(cases)) {
+		const { performance, studio, landed } = perform(s, drop - 10, 11, sweep(-1, 'echo', a, z));
+		assert.equal(performance.waits, waits, name);
+		assert.equal(landed.length + studio.console.stage.ends.length, 0, name);
+	}
+	// Taken up right before the drop, it is for the drop: it stays as long as it is held.
+	const late = perform(s, drop - 4, 6, sweep(-1, 'filter', drop - 0.5, drop + 1.8));
+	assert.equal(late.landed.length, 0);
+	assert.equal(late.performance.waits, false);
+	// Brought back by hand: over when it is let go.
+	const back = perform(s, drop - 10, 10, (p, beat) => {
+		if (beat >= drop - 9 && !p.on) p.grab(0, 'filter'), (p.on = true);
+		if (p.on && beat < drop - 1) p.hold(0, 'filter', beat < drop - 2 ? 0.8 : 0.1);
+		if (p.on === true && beat >= drop - 1) (p.waits = p.letGo(0, 'filter')), (p.on = 'done');
+	});
+	assert.equal(back.performance.waits, false);
+	// The song stops while something waits: it is over, too.
+	const cut = perform(s, drop - 10, 9, sweep(-1, 'filter', drop - 9, drop - 1.5));
+	assert.equal(cut.performance.waits, true);
+	assert.deepEqual(cut.performance.halted(), [[-1, 'filter']]);
+	assert.equal(cut.studio.console.stage.all.filter, 0);
+	assert.equal(cut.studio.console.stage.ends.length, 0);
 });

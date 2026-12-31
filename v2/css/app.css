@@ -3285,6 +3285,44 @@ a.menu-item {
 	cursor: grabbing;
 }
 
+.hold svg {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 18px;
+	height: 18px;
+	transform: translate(-50%, -50%);
+	color: var(--muted);
+	pointer-events: none;
+	transition: color 0.2s;
+}
+
+.hold.both svg:first-of-type {
+	left: clamp(11px, 14%, 18px);
+}
+
+.hold.both svg:last-of-type {
+	left: calc(100% - clamp(11px, 14%, 18px));
+}
+
+.hold[data-side='high'] svg:last-of-type,
+.hold[data-side='low'] svg:first-of-type {
+	color: var(--white);
+}
+
+/* Let go a little early: it waits for the drop. */
+.hold.landing {
+	border-color: var(--text-2);
+	animation: landing 0.4s ease-in-out infinite alternate;
+}
+
+@keyframes landing {
+	to {
+		border-color: var(--white);
+		box-shadow: 0 0 10px #ffffff50;
+	}
+}
+
 /* From the left as far as it is held. */
 .hold i {
 	position: absolute;
@@ -3319,7 +3357,8 @@ a.menu-item {
 	transition: left 0.16s var(--ease);
 }
 
-.hold.both.held::after {
+.hold.both.held::after,
+.hold.both.landing::after {
 	background: var(--white);
 	transition: none;
 }
@@ -3533,6 +3572,11 @@ a.menu-item {
 		min-height: 0;
 		grid-template-columns: 132px minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
 		row-gap: 2px;
+	}
+
+	.hold svg {
+		width: 14px;
+		height: 14px;
 	}
 
 	.lane {

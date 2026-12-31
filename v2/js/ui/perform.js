@@ -22,12 +22,21 @@ const AHEAD = 1.5;
 const REST = 0.07;
 
 // A slider that is only what it is while it is held. `both` has its rest in the middle.
-function holdSlider({ label, both = false, onChange }) {
+function holdSlider({ label, icons, both = false, onStart, onChange, onEnd }) {
 	const thumb = h('i', {});
-	const el = h('div', { class: `hold${both ? ' both' : ''}`, role: 'slider', 'aria-label': label, title: `${label}: only while you hold it` }, thumb);
-	const set = (x) => {
+	const el = h('div', { class: `hold${both ? ' both' : ''}`, role: 'slider', 'aria-label': label, title: `${label}: only while you hold it` }, thumb, ...icons.map((name) => iconEl(name)));
+	const show = (x) => {
 		el.style.setProperty('--at', x.toFixed(3));
+		el.dataset.side = x < 0 ? 'low' : x > 0 ? 'high' : '';
+	};
+	const set = (x) => {
+		show(x);
 		onChange(x);
+	};
+	// The drop has let go of it, whatever the finger still does.
+	el.land = () => {
+		el.classList.remove('held', 'landing');
+		show(0);
 	};
 	const read = (event) => {
 		const rect = el.getBoundingClientRect();
@@ -40,16 +49,20 @@ function holdSlider({ label, both = false, onChange }) {
 	draggable(el, {
 		start: (event) => {
 			event.preventDefault();
+			el.classList.remove('landing');
 			el.classList.add('held');
+			onStart();
 			set(read(event));
 		},
-		move: (event) => set(read(event)),
+		move: (event) => el.classList.contains('held') && set(read(event)),
 		end: () => {
+			if (!el.classList.contains('held')) return;
 			el.classList.remove('held');
-			set(0);
+			if (onEnd()) el.classList.add('landing');
+			else show(0);
 		},
 	});
-	el.style.setProperty('--at', '0');
+	show(0);
 	return el;
 }
 
@@ -102,6 +115,7 @@ export class PerformPanel {
 		this.pads.replaceChildren(...this.elements);
 		this.meters = new Map();
 		this.lanes = [];
+		this.sliders = new Map();
 		this.turns = turnsOf(comp);
 		this.coming = h('div', { class: 'coming', role: 'timer' });
 		this.said = '';
@@ -121,7 +135,18 @@ export class PerformPanel {
 
 	row(index, name, color) {
 		const { performance } = this;
-		const slider = (part, both) => holdSlider({ label: `${name} ${part}`, both, onChange: (x) => performance.hold(index, part, x) });
+		const slider = (part, icons) => {
+			const el = holdSlider({
+				label: `${name} ${part}`,
+				icons,
+				both: part === 'filter',
+				onStart: () => performance.grab(index, part),
+				onChange: (x) => performance.hold(index, part, x),
+				onEnd: () => performance.letGo(index, part),
+			});
+			this.sliders.set(`${index} ${part}`, el);
+			return el;
+		};
 		const toggle = (letter, what) => {
 			const el = h('button', { class: 'toggle', title: what, 'aria-label': `${what} ${name}`, onclick: () => (performance.toggle(what, index), this.refresh()) }, letter);
 			el.refresh = () => {
@@ -134,7 +159,7 @@ export class PerformPanel {
 		const toggles = index < 0 ? [] : [toggle('m', 'mute'), toggle('s', 'solo')];
 		const meter = h('i', { class: 'meter' });
 		if (index >= 0) this.meters.set(index, meter);
-		const el = h('div', { class: `track${index < 0 ? ' all' : ''}`, style: { '--color': color ? `rgb(${color.map(Math.round).join()})` : 'var(--text)' } }, h('div', { class: 'who' }, meter, h('span', { class: 'name' }, name), ...toggles), slider('filter', true), slider('space'), slider('echo'), this.lane(index));
+		const el = h('div', { class: `track${index < 0 ? ' all' : ''}`, style: { '--color': color ? `rgb(${color.map(Math.round).join()})` : 'var(--text)' } }, h('div', { class: 'who' }, meter, h('span', { class: 'name' }, name), ...toggles), slider('filter', ['lowpass', 'highpass']), slider('space', ['reverb']), slider('echo', ['delay']), this.lane(index));
 		el.refresh = () => {
 			for (const t of toggles) t.refresh();
 			el.classList.toggle('silent', index >= 0 && !performance.heard(index));
@@ -166,6 +191,7 @@ export class PerformPanel {
 	// Moves the lanes to a beat of the song, and counts down to its next turn.
 	showAhead(beat) {
 		const { comp } = this.app;
+		for (const [index, part] of this.performance.landed(beat)) this.sliders.get(`${index} ${part}`)?.land();
 		const at = beat / (comp.form.bars * comp.meter);
 		for (const { flow, total, count } of this.lanes) flow.style.transform = `translate3d(${((-(at % count) / total) * 100).toFixed(4)}%, 0, 0)`;
 		const turn = nextTurn(comp, this.turns, beat);
@@ -175,6 +201,12 @@ export class PerformPanel {
 		this.tracksEl.classList.toggle('soon', turn?.bars === 1);
 		// A dot for every beat left of this bar.
 		this.coming.replaceChildren(...(turn ? [h('span', {}, turn.kind), h('strong', {}, String(turn.bars)), h('span', { class: 'beats' }, ...Array.from({ length: comp.meter }, (_, i) => h('i', { class: i < turn.beats ? 'left' : '' })))] : []));
+	}
+
+	// The song has stopped.
+	halt() {
+		for (const [index, part] of this.performance.halted()) this.sliders.get(`${index} ${part}`)?.land();
+		this.showAhead(0);
 	}
 
 	refresh() {

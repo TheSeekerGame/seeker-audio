@@ -205,7 +205,7 @@ export class Listen {
 		this.center.classList.toggle('invite', !audio.playing && !app.preparing);
 		if (this.wasPlaying !== audio.playing) {
 			this.wasPlaying = audio.playing;
-			if (!audio.playing) app.performing?.showAhead(0);
+			if (!audio.playing) app.performing?.halt();
 			this.center.replaceChildren(svg(audio.playing ? ICONS.stop : ICONS.play));
 			this.center.setAttribute('aria-label', audio.playing ? 'stop' : 'play');
 			this.play.replaceChildren(svg(audio.playing ? ICONS.stop : ICONS.play));

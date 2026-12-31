@@ -181,6 +181,33 @@ export function nextTurn(comp, turns, beat) {
 	return null;
 }
 
+// --- Letting go on the drop ------------------------------------------------------
+//
+// Something is built up in a break and let go when the drop comes, and nobody's finger is
+// that exact. What is held toward a drop therefore ends right on it, held on or not; and
+// what is let go a little early waits for it. Early means less than half as long as it was
+// held, and never more than a bar or a few seconds: a short stab is over when it is let go,
+// and so is anything already brought back by hand.
+const MOST_WAIT = 3;
+const LEAST_HOLD = 0.5;
+
+// The beat of the first drop that something held since `beat` ends on.
+export function dropAfter(comp, turns, beat, bpm) {
+	const span = comp.form.bars * comp.meter;
+	// Taken up just before a drop, it is meant for the drop.
+	const from = beat + Math.max(1, (LEAST_HOLD * bpm) / 60);
+	const block = Math.floor(beat / span + 1e-9);
+	for (let k = 1; k <= comp.form.count + 1; k++) {
+		if (turns[(block + k) % comp.form.count] === 'drop' && (block + k) * span >= from) return (block + k) * span;
+	}
+	return null;
+}
+
+export function waitsForDrop({ since, peak, value, until }, beat, meter, bpm) {
+	if (until === null || beat >= until || Math.abs(value) < peak * 0.5 || !value) return false;
+	return until - beat <= Math.min(meter, (beat - since) / 2, (MOST_WAIT * bpm) / 60);
+}
+
 export class Performance {
 	constructor(app) {
 		this.app = app;
@@ -198,6 +225,8 @@ export class Performance {
 	reset() {
 		this.muted = new Set();
 		this.soloed = new Set();
+		// Every slider in use, or let go and waiting for the drop.
+		this.holds = new Map();
 	}
 
 	get sound() {
@@ -240,9 +269,68 @@ export class Performance {
 		this.post({ type: 'stage-gains', gains: this.app.comp.layers.map((_, i) => (this.heard(i) ? 1 : 0)) });
 	}
 
-	// How far one of a track's sliders is held; -1 is all tracks together.
+	// One of a track's sliders is taken; -1 is all tracks together. Taken again while it
+	// waits for the drop, it goes on as before.
+	grab(index, part) {
+		const { comp, audio } = this.app;
+		const id = `${index} ${part}`;
+		const beat = audio.beatNow();
+		const before = this.holds.get(id);
+		if (before) before.waiting = false;
+		else this.holds.set(id, { index, part, value: 0, peak: 0, since: beat, waiting: false, until: beat === null || !this.dropsHeard() ? null : dropAfter(comp, turnsOf(comp), beat, audio.bpm) });
+	}
+
+	// Whether any of what makes a drop is let through at all.
+	dropsHeard() {
+		return this.layers.some(({ layer, index }) => this.heard(index) && layer.sections !== -1 && (isDrums(layer) || layer.role === 'bass'));
+	}
+
 	hold(index, part, value) {
-		this.post({ type: 'stage', index, [part]: value });
+		const held = this.holds.get(`${index} ${part}`);
+		if (!held) return;
+		held.value = value;
+		held.peak = Math.max(held.peak, Math.abs(value));
+		this.post({ type: 'stage', index, [part]: value, ...(held.until === null ? {} : { until: held.until }) });
+	}
+
+	// Let go: true if it stays as it is until the drop.
+	letGo(index, part) {
+		const id = `${index} ${part}`;
+		const held = this.holds.get(id);
+		if (!held) return false;
+		const beat = this.app.audio.beatNow();
+		if (beat !== null && waitsForDrop(held, beat, this.app.comp.meter, this.app.audio.bpm)) {
+			held.waiting = true;
+			return true;
+		}
+		this.holds.delete(id);
+		this.post({ type: 'stage', index, [part]: 0 });
+		return false;
+	}
+
+	// What the drop has ended by now, as [track, slider]. The sound has done it by itself.
+	landed(beat) {
+		const out = [];
+		for (const [id, { index, part, until }] of this.holds) {
+			if (until === null || beat < until) continue;
+			this.holds.delete(id);
+			out.push([index, part]);
+		}
+		return out;
+	}
+
+	// The song has stopped: no drop will come. What waited for it is over.
+	halted() {
+		const out = [];
+		for (const [id, held] of this.holds) {
+			held.until = null;
+			if (held.waiting) {
+				this.holds.delete(id);
+				out.push([held.index, held.part]);
+			}
+			this.post({ type: 'stage', index: held.index, [held.part]: held.waiting ? 0 : held.value });
+		}
+		return out;
 	}
 
 	// --- The keys --------------------------------------------------------------------

@@ -434,8 +434,15 @@ export class Console {
 			const dg = (target.gain * (tide ? tideAt(strip.role, seconds, song.ctx.base, tide) : 1) * held - g) * glide * step;
 			const dl = (target.l - pl) * glide * step;
 			const dr = (target.r - pr) * glide * step;
-			const ds = (target.space + (stage ? stage.send(index, 'space') : 0) - sp) * glide * step;
-			const de = (target.echo + (stage ? stage.send(index, 'echo') : 0) - ec) * glide * step;
+			const ds = (target.space - sp) * glide * step;
+			const de = (target.echo - ec) * glide * step;
+			// What a performer throws goes a way of its own, where it loses its lows.
+			const toss = stage?.throws(index) ? stage.places[index].toss : null;
+			const [tossL, tossR, tossE] = toss ? stage.tossed : [];
+			let ts = toss ? toss.space : 0;
+			let te = toss ? toss.echo : 0;
+			const dts = toss ? (stage.send(index, 'space') - ts) * glide * step : 0;
+			const dte = toss ? (stage.send(index, 'echo') - te) * glide * step : 0;
 			const carve = strip.role === 'drums' ? 0 : strip.carve;
 			const bySnare = carve * mix.snare;
 			const bed = mix.bed * 1.7;
@@ -486,6 +493,13 @@ export class Console {
 					if (v > snare[i]) snare[i] = v;
 				}
 				if (frontShare) front[i] += (l + r) * frontShare;
+				if (toss) {
+					ts += dts;
+					te += dte;
+					tossL[i] += (l + (hallL ? hallL[i] * g * pl : 0)) * ts;
+					tossR[i] += (r + (hallR ? hallR[i] * g * pr : 0)) * ts;
+					tossE[i] += (l + r) * 0.5 * te;
+				}
 				spaceL[i] += l * sp;
 				spaceR[i] += r * sp;
 				if (hallL) {
@@ -523,12 +537,17 @@ export class Console {
 			now.r = pr;
 			now.space = sp;
 			now.echo = ec;
+			if (toss) {
+				toss.space = ts;
+				toss.echo = te;
+			}
 			strip.level = peak;
 			// Once an effect's tail has died away the strip rests.
 			if (!song.sounding[index] && peak < 1e-6) strip.tail = 0;
 			if (this.taps) this.tap(index, whole ? hallL : L, whole ? hallR : R, n);
 		}
 
+		stage?.land(spaceL, spaceR, echoIn, n);
 		stage?.play(outL, outR, spaceL, spaceR, echoIn, cut, n);
 		if (this.dry) return;
 		// The key for the wet signals: the dry mix without its lowest octave.
