@@ -48,6 +48,8 @@ class SawsVoice extends Voice {
 			for (const f of [...this.low, ...this.high]) f.reset();
 			this.rise = 0;
 		}
+		// A voice taken from a note that is leaving swells from where that one was.
+		else this.rise *= this.end;
 		this.freq = freq;
 		this.vel = vel * evenLevel(freq) * 0.3;
 		this.fall = 1;

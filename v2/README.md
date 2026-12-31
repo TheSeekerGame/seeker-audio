@@ -41,7 +41,7 @@ Everything you hear is made in one audio worklet (`worklet/processor.js`), by pl
 
 ## Links
 
-`?s=g9.<style>[-<base>].<seed>.<check>[.<edits>]` rebuilds a surprise from its seed and applies what was changed since; `?s=z…` holds a whole song. The generator is part of the format: when it changes in a way that changes songs, raise `GENERATOR_VERSION` in `js/generate.js` and keep the old one working: as a copy, the way `js/gen3/` and `js/gen5/` do, or by a question only the new version asks, the way 9 contains 8, 7, and 6, so links made with it go on bringing back the same songs. Locks are the listener's and never travel in a link. New styles, instruments, effects, spaces, and parameters go at the end of their lists, because links store positions.
+`?s=g10.<style>[-<base>].<seed>.<check>[.<edits>]` rebuilds a surprise from its seed and applies what was changed since; `?s=z…` holds a whole song. The generator is part of the format: when it changes in a way that changes songs, raise `GENERATOR_VERSION` in `js/generate.js` and keep the old one working: as a copy, the way `js/gen3/` and `js/gen5/` do, or by a question only the new version asks, the way 10 contains 9, 8, 7, and 6, so links made with it go on bringing back the same songs. Locks are the listener's and never travel in a link. New styles, instruments, effects, spaces, and parameters go at the end of their lists, because links store positions.
 
 ## Working on it
 

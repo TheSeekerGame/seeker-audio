@@ -12,7 +12,7 @@ import { INSTRUMENTS, EFFECTS, drumRows } from './instruments.js';
 import { moodFor, newComposition, newLayer, newEffect, cleanPattern, cleanComposition, LAYER_COLORS, MAX_LAYERS, MAX_STEPS, isDrums, clone, newId } from './state.js';
 import { buildChord, chooseProgression, harmonyContext } from './harmony.js';
 import { drumPattern, kickBeats, percPattern, arpPattern, callPattern, bassPattern, addSlides, chordPattern, rattlePattern, tidePattern, steppingBass, phrasePattern, closerPhrase, lonePattern, groundPattern, settledPattern, hazePattern, flawPattern, hangingPattern, enteringPattern, slotsPattern, omenPattern, withoutTones, pedalPattern, sparkPattern, weavePattern, linePattern, movingBass, writtenOut, movesIn } from './patterns.js';
-import { STYLES, STYLE_ORDER, ROLE_ENGINES, ROLE_SOUND, STYLE_SOUND, BASS_SOUND, ROLE_EFFECTS, STYLE_EFFECTS, STILL_EFFECTS, GROUNDS, SILKEN, RATTLE_MODES, RATTLE_SOUND, TEMPERS, LIT, LIGHT, RUNS, NOCTURNES, BEATEN, SPARKS, SLOW_LINE, APART, LINE_KINDS, MOVES, LINE_WAVES, TEMPERS_NOW, widen } from './styles.js';
+import { STYLES, STYLE_ORDER, ROLE_ENGINES, ROLE_SOUND, STYLE_SOUND, BASS_SOUND, ROLE_EFFECTS, STYLE_EFFECTS, STILL_EFFECTS, GROUNDS, SILKEN, RATTLE_MODES, RATTLE_SOUND, TEMPERS, LIT, LIGHT, RUNS, NOCTURNES, BEATEN, SPARKS, SLOW_LINE, HARD, SOFT_SPARKS, SOFT_SLOW_LINE, APART, LINE_KINDS, MOVES, LINE_WAVES, TEMPERS_NOW, widen } from './styles.js';
 
 export { STYLES, STYLE_ORDER };
 
@@ -26,9 +26,9 @@ export { STYLES, STYLE_ORDER };
 // grooves, and basses; where all three answers are no, it writes what version 7 would.
 // Version 9 draws the line, the harmony under it, and the newer kits and basses each by
 // itself, and writes every note where it sounds: the harmony strip is left at rest, for
-// the listener to move by hand.
+// the listener to move by hand. Version 10 has lines that lean in and take their leave.
 // Whatever changes a song from here on must leave all of these as they are.
-export const GENERATOR_VERSION = 9;
+export const GENERATOR_VERSION = 10;
 
 const round2 = (x) => Math.round(x * 100) / 100;
 
@@ -514,9 +514,9 @@ const MOST = MAX_LAYERS - 1;
 
 // Where a line stands: in the middle and wide, its echo nearly as loud as itself. Sparks
 // are an octave over it, to one side, and shorter.
-function placeLine(layer, entry, run, rng) {
+function placeLine(layer, entry, run, rng, soft) {
 	const spark = entry.kind === 'spark';
-	layer.gate = round2(spark ? rng.range(0.35, 0.7) : rng.range(0.42, 0.72));
+	layer.gate = round2(spark ? rng.range(soft ? 0.7 : 0.35, soft ? 1 : 0.7) : rng.range(0.42, 0.72));
 	layer.echo = round2(spark ? rng.range(0.2, 0.45) : rng.range(0.55, 0.78));
 	layer.space = round2(layer.space * rng.range(0.7, 0.95));
 	layer.pan = round2(spark ? rng.range(0.2, 0.45) * (rng.chance(0.5) ? 1 : -1) : rng.range(-0.06, 0.06));
@@ -659,7 +659,10 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 		// Without a sub the ground itself goes down to the base.
 		const floor = engine === 'abyss' && !list.some((e) => e.role === 'bass');
 		if (floor) layer.octave--;
-		const over = role !== 'arp' ? null : entry.kind === 'spark' ? SPARKS : { ...(style.slow ? SLOW_LINE : null), ...(apart ? LINE_WAVES : null) };
+		const soft = version > 9;
+		const spark = soft ? SOFT_SPARKS : { ...HARD, ...SPARKS };
+		const slow = soft ? SOFT_SLOW_LINE : { ...HARD, ...SLOW_LINE };
+		const over = role !== 'arp' ? null : entry.kind === 'spark' ? spark : { ...(style.slow ? slow : soft ? null : HARD), ...(apart ? LINE_WAVES : null) };
 		layer.params = randomParams(engine, rng, role, style.id, temper, { style, over });
 		const pattern = patternFor(role, h, rng, style, { entry, engine, params: layer.params });
 		if (role === 'drums') h.kicks = kickBeats(pattern);
@@ -691,7 +694,7 @@ export function generateComposition(seed = randomSeed(), styleId = null, base = 
 		}
 		addEffects(layer, rng, style.id);
 		if (!floor) fitRegister(comp, layer, temper);
-		if (role === 'arp') placeLine(layer, entry, run, rng);
+		if (role === 'arp') placeLine(layer, entry, run, rng, soft);
 		comp.layers.push(layer);
 	});
 

@@ -726,7 +726,7 @@ export const ROLE_ENGINES = {
 // Ranges per role that narrow an instrument's general ones.
 export const ROLE_SOUND = {
 	saws: {
-		arp: { wave: E(['saw', 7], ['hollow', 1.4], ['glass', 1], ['soft', 0.6]), color: [0.48, 0.74], bite: [0.32, 0.62], spread: [0.36, 0.7], decay: [0.035, 0.1], body: [0.3, 0.56], stray: [0, 0.14], journey: [0.45, 0.95], attack: [0.001, 0.004], release: [0.012, 0.05], width: [0.45, 0.8] },
+		arp: { wave: E(['saw', 7], ['hollow', 1.4], ['glass', 1], ['soft', 0.6]), color: [0.48, 0.74], bite: [0.32, 0.62], spread: [0.36, 0.7], decay: [0.085, 0.19], body: [0.3, 0.56], stray: [0, 0.14], journey: [0.45, 0.95], attack: [0.044, 0.061], release: [0.47, 0.54], width: [0.45, 0.8] },
 		chords: { wave: E(['saw', 4], ['soft', 2], ['hollow', 2], ['glass', 0.8]), color: [0.24, 0.46], bite: [0, 0.12], spread: [0.1, 0.3], decay: [0.8, 2.5], body: [0.75, 1], stray: [0, 0.1], journey: [0, 0.4], attack: [0.8, 3.5], release: [2.5, 7], width: [0.6, 1] },
 		drone: { wave: E(['soft', 3], ['saw', 2], ['hollow', 2]), color: [0.12, 0.34], bite: [0, 0.1], spread: [0.08, 0.24], decay: [1, 3], body: [0.8, 1], stray: [0, 0.1], journey: [0, 0.3], attack: [1.5, 4], release: [3, 8], width: [0.5, 0.9] },
 		texture: { wave: E(['glass', 3], ['soft', 2], ['saw', 1]), color: [0.3, 0.55], bite: [0, 0.15], spread: [0.2, 0.5], decay: [1, 3], body: [0.6, 1], stray: [0, 0.3], journey: [0, 0.5], attack: [2, 5], release: [4, 9], width: [0.8, 1] },
@@ -790,6 +790,13 @@ export const ROLE_SOUND = {
 // The same instrument as sparks, and as a line in slow music.
 export const SPARKS = { wave: E(['saw', 4], ['glass', 2], ['hollow', 1.5]), color: [0.42, 0.66], bite: [0.35, 0.7], decay: [0.018, 0.045], body: [0, 0.1], stray: [0.4, 0.9], release: [0.01, 0.03], width: [0.7, 1] };
 export const SLOW_LINE = { decay: [0.09, 0.32], release: [0.06, 0.4], color: [0.4, 0.62], bite: [0.2, 0.5], attack: [0.002, 0.012] };
+
+// Since version 10 a line leans in, over about 52 ms, instead of being struck, and takes
+// half a second to leave. Before that it was HARD.
+export const HARD = { attack: [0.001, 0.004], decay: [0.035, 0.1], release: [0.012, 0.05] };
+const LEAVE = [0.47, 0.54];
+export const SOFT_SPARKS = { ...SPARKS, attack: [0.044, 0.061], decay: [0.07, 0.13], body: [0.15, 0.35], release: LEAVE };
+export const SOFT_SLOW_LINE = { ...SLOW_LINE, attack: [0.046, 0.075], decay: [0.14, 0.36], release: LEAVE };
 
 export const STYLE_SOUND = {
 	drums: {

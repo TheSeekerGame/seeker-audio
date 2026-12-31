@@ -139,7 +139,7 @@ test('links from the first SEEKER are recognized and left to it', async () => {
 	await assert.rejects(decode(old), EarlierLink);
 });
 
-test('links of versions 7 and 8 bring back the same songs', async () => {
+test('links of versions 7 to 9 bring back the same songs', async () => {
 	for (const [link, hash] of [
 		['g7.x.ab.ue7h', '535e0c407d08'],
 		['g7.0-36.2g.0r8f', '6e34dcaa79e5'],
@@ -157,6 +157,14 @@ test('links of versions 7 and 8 bring back the same songs', async () => {
 		['g8.x-42.ab.74k1', '74b8786c4419'],
 		['g8.11-36.2i.5boj', '65e6b98f456d'],
 		['g8.10-32.c.oz6i', '7ca75dc94dfa'],
+		['g9.3.dx.ds0p', '7f8f951942e0'],
+		['g9.10.e2.d7e6', '3b16ac3cb4a9'],
+		['g9.2.eg.hsma', '5b66f58f88ba'],
+		['g9.9.dy.8r8v', 'c19a9ddd0709'],
+		['g9.4.e4.bnwc', 'aab07a1eba73'],
+		['g9.x-42.ab.vgvq', 'fc21f324bde7'],
+		['g9.11-36.2i.yna4', 'fe4d9d33bcfd'],
+		['g9.10-32.c.u8i4', 'c737c04259b5'],
 	]) {
 		const c = await decode(link);
 		assert.ok(!c.outdated, link);
@@ -193,6 +201,8 @@ test('a line runs through a share of the songs, over a bass that moves without i
 		assert.ok(more.length < 2 && line.sections !== 0);
 		assert.ok(line.sections === -1 || line.sections & 1, 'heard from the first bar');
 		assert.ok(line.sections !== -1, 'and it rests once');
+		for (const l of [line, ...more]) assert.ok(l.params.attack > 0.04 && l.params.attack < 0.08, `attack ${l.params.attack}`);
+		for (const l of [line, ...more]) assert.ok(l.params.release > 0.46 && l.params.release < 0.55, `release ${l.params.release}`);
 		const { pattern } = line;
 		const n = c.palette.length;
 		// One note at a time, none of them below the voice's register.
