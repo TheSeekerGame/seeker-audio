@@ -1,5 +1,5 @@
 {
-	"version": "44d7b68a5b55",
+	"version": "74f04dfb55e5",
 	"files": [
 		"css/app.css",
 		"index.html",
@@ -60,6 +60,7 @@
 		"js/ui/palette.js",
 		"js/ui/perform.js",
 		"js/ui/pieces.js",
+		"js/ui/share.js",
 		"js/ui/stems.js",
 		"js/ui/top.js",
 		"js/ui/visuals.js",

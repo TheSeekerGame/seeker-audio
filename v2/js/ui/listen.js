@@ -1,6 +1,6 @@
 // The listening view: what a shared link opens. The web fills the page and moves with
 // the music, small instruments show the sound from other sides, and the only things to
-// press are play, "perform", and "edit this song". Performing puts keys and tracks where
+// press are play, "perform", "edit this song", and "share". Performing puts keys and tracks where
 // the instruments were (perform.js). Everything is drawn in one loop that stops when
 // nothing sounds.
 
@@ -8,6 +8,7 @@ import { h, svg, iconEl, ICONS } from './dom.js';
 import { webLayout, drawWeb, placeOn, OCTAVES } from './web.js';
 import { WavePane, StereoPane, SonogramPane, RidgesPane, rgb, hexToRgb, mix, WHITE } from './visuals.js';
 import { PerformPanel } from './perform.js';
+import { openShare } from './share.js';
 import { Performance } from '../perform.js';
 import { Scope } from '../audio/scope.js';
 import { LAYER_COLORS, isDrums, moodFor, audibleLayers } from '../state.js';
@@ -66,13 +67,14 @@ export class Listen {
 		this.strip = h('div', { class: 'strip', 'aria-hidden': 'true' });
 		this.edit = h('button', { class: 'btn edit', title: 'open it in the studio', onclick: edit }, iconEl('draw'), 'edit this song');
 		this.perform = h('button', { class: 'btn perform', title: 'play along', onclick: () => this.startPerforming() }, iconEl('keys20'), 'perform');
-		this.doors = h('div', { class: 'doors' }, this.perform, this.edit);
+		const share = () => openShare(app);
+		this.doors = h('div', { class: 'doors' }, this.perform, this.edit, h('button', { class: 'btn share', title: 'share a link to this song', 'aria-label': 'share', onclick: share }, iconEl('share'), h('span', {}, 'share')));
 		// While performing: play where the web is out of sight, what a phone shows, and the
 		// ways out.
 		this.play = h('button', { class: 'btn icon', onclick: () => app.togglePlay() });
 		this.tabs = ['keys', 'sound', 'tracks'].map((id) => h('button', { 'data-for': id, onclick: () => this.showPart(id) }, id));
 		const way = (icon, name, title, onclick) => h('button', { class: 'btn way', title, 'aria-label': name, onclick }, iconEl(icon), h('span', {}, name));
-		this.dock = h('div', { class: 'dock' }, this.play, h('div', { class: 'seg tabs' }, ...this.tabs), way('eye', 'visuals', 'watch it play', () => this.stopPerforming()), way('draw', 'edit', 'open it in the studio', edit));
+		this.dock = h('div', { class: 'dock' }, this.play, h('div', { class: 'seg tabs' }, ...this.tabs), way('eye', 'visuals', 'watch it play', () => this.stopPerforming()), way('draw', 'edit', 'open it in the studio', edit), way('share', 'share', 'share a link to this song', share));
 		this.performance = new Performance(app);
 		this.panel = null;
 		this.el = h(

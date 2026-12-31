@@ -10,9 +10,10 @@ import { MOODS } from '../moods.js';
 import { changePalette, moodFor, MAX_BARS, MAX_SECTIONS, METERS, SECTION_TONES } from '../state.js';
 import { STYLES, STYLE_ORDER } from '../generate.js';
 import { lockable, openLocks } from './lock.js';
-import { encode, encodeStored, decode, songUrl, xIntentUrl } from '../share.js';
+import { encodeStored, decode } from '../share.js';
 import { library, saveToLibrary, removeFromLibrary } from '../storage.js';
 import { openPaletteEditor } from './palette.js';
+import { openShare } from './share.js';
 import { openStemsDialog } from './stems.js';
 
 const STYLE_ABOUT = {
@@ -79,7 +80,7 @@ export class Top {
 		// The two other ways to be with the song; both lead back here.
 		const mode = (icon, name, title, onclick) => h('button', { class: 'btn', title, onclick }, iconEl(icon), h('span', {}, name));
 		this.modes = h('div', { class: 'modes' }, mode('keys20', 'perform', 'play along', () => app.openPerforming()), mode('eye', 'visuals', 'watch it play: the view a shared link opens in', () => app.openListening()));
-		this.share = h('button', { class: 'btn share', title: 'share a link to this song', onclick: () => this.openShare() }, iconEl('share'), h('span', {}, 'share'));
+		this.share = h('button', { class: 'btn share', title: 'share a link to this song', onclick: () => openShare(app) }, iconEl('share'), h('span', {}, 'share'));
 		// The next step on the main path, said in a few words (for a screen reader; on screen the web says it).
 		this.caption = h('div', { class: 'hero-caption', 'aria-live': 'polite' });
 		this.hero = h('div', { class: 'hero' }, this.play, this.surprise, this.locks, this.style, this.modes, this.share, this.caption);
@@ -473,43 +474,6 @@ export class Top {
 			],
 			{ onClose: () => setTimeout(() => URL.revokeObjectURL(url), 60000) },
 		);
-	}
-
-	// --- Sharing ---------------------------------------------------------------
-
-	async openShare() {
-		const app = this.app;
-		app.flow.shared();
-		app.notify();
-		const url = songUrl(await encode(app.comp));
-		const copy = async () => {
-			try {
-				await navigator.clipboard.writeText(url);
-				toast('link copied');
-			} catch {
-				toast('select the link and copy it');
-			}
-		};
-		const actions = [
-			h('a', { class: 'btn primary', href: xIntentUrl(url), target: '_blank', rel: 'noopener' }, svg(ICONS.x), 'post on X'),
-			h('button', { class: 'btn', onclick: copy }, iconEl('copy'), 'copy link'),
-		];
-		if (navigator.share) {
-			actions.push(
-				h(
-					'button',
-					{ class: 'btn', onclick: () => navigator.share({ title: `${app.comp.name} — SEEKER`, url }).catch(() => {}) },
-					iconEl('share'),
-					'more…',
-				),
-			);
-		}
-		modal([
-			h('h2', {}, 'share this song'),
-			h('p', {}, 'The whole song is in the link.'),
-			h('div', { class: 'link-box' }, h('code', {}, url), h('button', { class: 'btn small', onclick: copy }, 'copy')),
-			h('div', { class: 'actions', style: { justifyContent: 'flex-start' } }, ...actions),
-		]);
 	}
 
 	// --- Library and help ------------------------------------------------------
