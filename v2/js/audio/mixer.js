@@ -190,4 +190,8 @@ export class Mixer {
 	stems(comp, options, onProgress) {
 		return this.pool.run({ job: 'stems', comp: JSON.parse(JSON.stringify(comp)), options }, URGENT, onProgress);
 	}
+
+	clip(comp, options, onProgress) {
+		return this.pool.run({ job: 'clip', comp: JSON.parse(JSON.stringify(comp)), options }, URGENT, onProgress);
+	}
 }

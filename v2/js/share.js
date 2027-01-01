@@ -322,8 +322,7 @@ export function payloadFromLocation(loc = location) {
 	return match ? match[1] : null;
 }
 
-// The post is the credit, with the song's link on a line of its own.
-export function xIntentUrl(url) {
-	const text = `made with @TheSeekerGame\n${url}`;
+// A post on X with this text in it.
+export function xIntentUrl(text) {
 	return `https://x.com/intent/post?text=${encodeURIComponent(text)}`;
 }

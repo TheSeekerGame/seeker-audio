@@ -1403,6 +1403,58 @@ a.menu-item {
 	border-color: var(--line-3);
 }
 
+.clip {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	align-items: center;
+	margin: 14px 0;
+}
+
+.clip video {
+	display: block;
+	width: 100%;
+	max-height: min(56dvh, 480px);
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	background: #000;
+}
+
+.clip .note {
+	width: 100%;
+	margin: 0;
+}
+
+.clip .note:empty {
+	display: none;
+}
+
+.clip .actions {
+	margin-top: 0;
+	justify-content: flex-start;
+}
+
+.clip .making {
+	position: relative;
+	overflow: hidden;
+	width: 100%;
+	height: 36px;
+	display: grid;
+	place-items: center;
+	border: 1px solid var(--line-2);
+	border-radius: 999px;
+	color: var(--text-2);
+	font-variant-numeric: tabular-nums;
+}
+
+.clip .making i {
+	position: absolute;
+	inset: 0;
+	background: #ffffff1a;
+	transform: scaleX(0);
+	transform-origin: left;
+}
+
 .link-box {
 	display: flex;
 	gap: 6px;
