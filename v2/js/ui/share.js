@@ -113,12 +113,12 @@ export async function openShare(app) {
 			toast('select the link and copy it');
 		}
 	};
-	const actions = [h('a', { class: 'btn', href: xIntentUrl(`made with @TheSeekerGame\n${url}`), target: '_blank', rel: 'noopener' }, svg(ICONS.x), 'post the link'), h('a', { class: 'btn', href: facebookUrl(url), target: '_blank', rel: 'noopener' }, svg(ICONS.facebook), 'facebook')];
+	const actions = [h('a', { class: 'btn', href: xIntentUrl(`${app.comp.name}\nmade with @TheSeekerGame\n${url}`), target: '_blank', rel: 'noopener' }, svg(ICONS.x), 'post the link'), h('a', { class: 'btn', href: facebookUrl(url), target: '_blank', rel: 'noopener' }, svg(ICONS.facebook), 'facebook')];
 	if (navigator.share) {
 		actions.push(
 			h(
 				'button',
-				{ class: 'btn', onclick: () => navigator.share({ title: `${app.comp.name} — SEEKER AUDIO`, url }).catch(() => {}) },
+				{ class: 'btn', onclick: () => navigator.share({ title: `${app.comp.name} — SEEKER AUDIO`, text: `${app.comp.name}\nmade with @TheSeekerGame`, url }).catch(() => {}) },
 				iconEl('share'),
 				'more…',
 			),
@@ -128,7 +128,7 @@ export async function openShare(app) {
 	modal(
 		[
 			h('h2', {}, app.comp.name),
-			(await clipWay()) ? videoPart(app, url, stop) : null,
+			(await clipWay()) ? videoPart(app, url, stop) : h('p', {}, 'to make a video of it, open this page in Chrome or Safari'),
 			h('div', { class: 'link-box' }, h('code', {}, url), h('button', { class: 'btn small', onclick: copy }, iconEl('copy'), 'copy link')),
 			h('div', { class: 'actions', style: { justifyContent: 'flex-start' } }, ...actions),
 			h('div', { class: 'after' }, followUs()),
