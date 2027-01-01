@@ -9,6 +9,7 @@ import { tempoBpm } from '../tuning.js';
 import { MAX_LAYERS, audibleLayers } from '../state.js';
 
 const WORKLET_URL = new URL('../../worklet/processor.js', import.meta.url);
+const HOLD_FADE_S = 0.04;
 const json = (v) => JSON.stringify(v);
 
 export class AudioEngine {
@@ -21,6 +22,8 @@ export class AudioEngine {
 		this.bpm = 90;
 		this.position = { beat: 0, time: 0, playing: false };
 		this.playing = false;
+		// Whether the song is held where it is (`hold`).
+		this.held = false;
 		this.showing = false;
 		this.staged = {};
 		// Tables and grain sources the worklet holds or is about to: id → promise.
@@ -42,6 +45,11 @@ export class AudioEngine {
 	// Creates the audio context; must first be called from a user gesture.
 	start() {
 		if (this.starting) {
+			if (this.held) {
+				this.stop();
+				this.hold(false);
+				this.playing = false;
+			}
 			this.wake();
 			return this.starting;
 		}
@@ -56,7 +64,7 @@ export class AudioEngine {
 	// once the interruption ends. Harmless while audio runs.
 	wake() {
 		const ctx = this.ctx;
-		if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
+		if (ctx && !this.held && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
 	}
 
 	async build() {
@@ -69,6 +77,8 @@ export class AudioEngine {
 			ctx = new AudioContext({ latencyHint: 0.03 });
 		}
 		this.ctx = ctx;
+		this.out = ctx.createGain();
+		this.out.connect(ctx.destination);
 		this.wake();
 		ctx.addEventListener('statechange', () => {
 			if (this.playing) this.wake();
@@ -83,7 +93,7 @@ export class AudioEngine {
 		const node = new AudioWorkletNode(this.ctx, 'seeker-studio', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
 		node.port.onmessage = (event) => this.receive(event.data);
 		node.onprocessorerror = () => this.recover();
-		node.connect(this.ctx.destination);
+		node.connect(this.out);
 		if (this.showing) node.port.postMessage({ type: 'show', on: true });
 		for (const msg of Object.values(this.staged)) node.port.postMessage(msg);
 		return node;
@@ -178,6 +188,21 @@ export class AudioEngine {
 	stop() {
 		this.playing = false;
 		this.post({ type: 'stop' });
+	}
+
+	// Holds the song where it is, without a click, and lets it go on from there. Nothing is
+	// computed meanwhile.
+	hold(on) {
+		if (!this.node || this.held === on) return;
+		this.held = on;
+		this.playing = !on;
+		const { gain } = this.out;
+		const now = this.ctx.currentTime;
+		gain.cancelScheduledValues(now);
+		gain.setValueAtTime(gain.value, now);
+		gain.linearRampToValueAtTime(on ? 0 : 1, now + HOLD_FADE_S);
+		if (on) setTimeout(() => this.held && this.ctx.suspend().catch(() => {}), HOLD_FADE_S * 1000 + this.latency * 1000 + 20);
+		else this.wake();
 	}
 
 	noteOn(index, row, key, vel = 0.8) {

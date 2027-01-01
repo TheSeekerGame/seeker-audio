@@ -87,6 +87,16 @@ export class Player {
 		return this.audio.playing;
 	}
 
+	// Held where it is, by `pause`, until `resume` or another song.
+	get paused() {
+		return this.audio.held;
+	}
+
+	// How long the song is, in seconds.
+	get seconds() {
+		return this.comp ? (this.length * 60) / tempoBpm(this.comp.tempo, this.comp.base) : 0;
+	}
+
 	// How far the song has come, 0 to 1, as it is heard.
 	get progress() {
 		const beat = this.comp && this.audio.beatNow();
@@ -123,7 +133,23 @@ export class Player {
 	stop() {
 		this.turn++;
 		this.waiting = false;
+		if (this.paused) this.audio.start();
 		this.audio.stop();
+		this.emit('change');
+	}
+
+	// A song that is only getting ready is not waited for any more.
+	pause() {
+		if (this.waiting) return this.stop();
+		if (!this.playing) return;
+		this.audio.hold(true);
+		this.emit('change');
+	}
+
+	// Like `play`, first while something is pressed.
+	resume() {
+		if (!this.paused) return;
+		this.audio.hold(false);
 		this.emit('change');
 	}
 }
