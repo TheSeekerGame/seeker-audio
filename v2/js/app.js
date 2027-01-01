@@ -9,7 +9,7 @@ import { cleanComposition, clone, isDrums, changeBase, MAX_LAYERS, newLayer, LAY
 import { generatePattern, generateHarmony, evolvePattern, randomParams, randomEffectParams, pickEngine, roleOctave, fitRegister, temperOf, sidechainFor, letHarmonyMove, STYLE_ORDER } from './generate.js';
 import { Rng, randomSeed } from './rng.js';
 import { encodeStored } from './share.js';
-import { saveCurrent, saveLocks, loadLocks, prefs, setPref } from './storage.js';
+import { saveCurrent, saveFrom, saveLocks, loadLocks, prefs, setPref } from './storage.js';
 import { instrumentDefaults, effectDefaults } from './instruments.js';
 import { Locks, drawSong, wantsKey, keepLocked, keepNotes, keepSound, keepEffect } from './locks.js';
 import { Trails, Values } from './trails.js';
@@ -34,8 +34,10 @@ const within = (promise, ms) => Promise.race([promise.catch(() => {}), new Promi
 export class App {
 	// `back` says that this is the song this browser had open last, `listening` that it
 	// opens in the listening view, where nothing but play can be pressed.
-	constructor(comp, { back = false, listening = false } = {}) {
+	constructor(comp, { back = false, listening = false, from = null } = {}) {
 		this.comp = cleanComposition(comp);
+		// The published song this one is made from, for as long as it is this one.
+		this.from = from;
 		this.listening = listening;
 		// What no ✦ may change, and every sound each piece of a kit has had.
 		this.locks = new Locks();
@@ -149,6 +151,7 @@ export class App {
 		this.saveTimer = setTimeout(async () => {
 			const { comp } = this;
 			saveLocks(this.locks.saved(comp));
+			saveFrom(this.from);
 			saveCurrent(await encodeStored(comp));
 		}, 700);
 	}
@@ -194,6 +197,7 @@ export class App {
 
 	show(comp, play) {
 		this.comp = comp;
+		this.from = null;
 		this.selected = comp.layers.length ? 0 : -1;
 		this.lastBar = -1;
 		this.flow.songChanged();

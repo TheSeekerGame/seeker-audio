@@ -1,5 +1,5 @@
 {
-	"version": "0a4878cc16e1",
+	"version": "8b13986216b5",
 	"files": [
 		"css/app.css",
 		"index.html",
@@ -19,6 +19,7 @@
 		"js/audio/tables.js",
 		"js/audio/worker.js",
 		"js/audio/zip.js",
+		"js/embed.js",
 		"js/flow.js",
 		"js/gen3/generate.js",
 		"js/gen3/harmony.js",

@@ -322,6 +322,22 @@ export function payloadFromLocation(loc = location) {
 	return match ? match[1] : null;
 }
 
+// The published song this one was made from, by its name on Playfield ("k3x9q2mw-1a2b3c4d").
+const PUBLISHED = /^[a-z0-9]{4,24}-[0-9a-f]{8}$/;
+export const cleanFrom = (id) => (PUBLISHED.test(id || '') ? id : null);
+
+export function fromLocation(loc = location) {
+	return cleanFrom(new URLSearchParams(loc.search).get('from'));
+}
+
+// Where songs are published, with this one filled in.
+export function publishUrl(payload, from = null) {
+	const url = new URL('../../playfield/', location.href.split(/[?#]/)[0]);
+	url.searchParams.set('publish', payload);
+	if (from) url.searchParams.set('from', from);
+	return url.href;
+}
+
 // A post on X with this text in it.
 export function xIntentUrl(text) {
 	return `https://x.com/intent/post?text=${encodeURIComponent(text)}`;

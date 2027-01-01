@@ -6,6 +6,7 @@ const CURRENT = 'seeker2.current';
 const LIBRARY = 'seeker2.library';
 const PREFS = 'seeker2.prefs';
 const LOCKS = 'seeker2.locks';
+const FROM = 'seeker2.from';
 
 function read(key, fallback) {
 	try {
@@ -31,6 +32,15 @@ export function loadCurrent() {
 
 export function saveCurrent(payload) {
 	write(CURRENT, payload);
+}
+
+// The published song that the one in progress was made from.
+export function loadFrom() {
+	return read(FROM, null);
+}
+
+export function saveFrom(id) {
+	write(FROM, id);
 }
 
 // What the listener has locked, saved next to the song it is locked in.

@@ -68,7 +68,7 @@ export class Scene {
 	}
 
 	// Draws what stands still, for a square of `size` with `dpr` pixels to one of its own.
-	drawStill({ margin = 54, font = 11, gap = 22 } = {}) {
+	drawStill({ margin = 54, font = 11, gap = 22, labels = true } = {}) {
 		const { size, dpr } = this;
 		for (const c of [this.still, this.live]) c.width = c.height = Math.round((size + 2 * EDGE) * dpr);
 		const layout = webLayout(this.app.comp, size, size * 0.185, margin);
@@ -80,7 +80,7 @@ export class Scene {
 		g.beginPath();
 		g.arc(layout.c, layout.c, layout.c - 5, 0, 2 * Math.PI);
 		g.stroke();
-		drawWeb(g, layout, { font, gap, scale: Math.max(0.9, this.zoom) });
+		drawWeb(g, layout, { font, gap, labels, scale: Math.max(0.9, this.zoom) });
 		// The threads between the dots as points that the spectrum pushes outwards.
 		const n = (layout.nodes.length - 1) * PER_THREAD + 1;
 		this.thread = { n, x: new Float32Array(n), y: new Float32Array(n), dx: new Float32Array(n), dy: new Float32Array(n), hz: new Float32Array(n), level: new Float32Array(n) };

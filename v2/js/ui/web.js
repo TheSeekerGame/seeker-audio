@@ -50,7 +50,7 @@ export function placeOn(web, p) {
 }
 
 // The still part of the web: rays, threads, and dots.
-export function drawWeb(g, web, { font = 10, gap = 17, scale = 1 } = {}) {
+export function drawWeb(g, web, { font = 10, gap = 17, scale = 1, labels = true } = {}) {
 	const { n, c, inner, outer, nodes } = web;
 	// Rays, one per palette degree.
 	g.lineWidth = 1;
@@ -66,6 +66,7 @@ export function drawWeb(g, web, { font = 10, gap = 17, scale = 1 } = {}) {
 		g.moveTo(c + inner * cos, c + inner * sin);
 		g.lineTo(c + (outer + 8) * cos, c + (outer + 8) * sin);
 		g.stroke();
+		if (!labels) continue;
 		g.fillStyle = d === 0 ? '#a9a9b2' : '#5c5c66';
 		g.fillText(node.label, c + (outer + gap) * cos, c + (outer + gap) * sin);
 	}

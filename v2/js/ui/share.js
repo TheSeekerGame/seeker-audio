@@ -3,13 +3,13 @@
 
 import { h, iconEl, svg, ICONS, modal, toast } from './dom.js';
 import { makeClip, clipWay } from './clip.js';
-import { encode, songUrl, xIntentUrl } from '../share.js';
+import { encode, songUrl, publishUrl, xIntentUrl } from '../share.js';
 import { prefs, setPref } from '../storage.js';
 
 const SHAPE_NAMES = { square: 'square', tall: 'tall' };
 
 // The video: made on request, shown, and then handed to another app or saved.
-function videoPart(app, url, stop) {
+export function videoPart(app, url, stop) {
 	const el = h('div', { class: 'clip' });
 	const name = `${app.comp.name}.mp4`;
 	const text = `${app.comp.name}\nmade with @TheSeekerGame\n${url}`;
@@ -87,7 +87,8 @@ function videoPart(app, url, stop) {
 export async function openShare(app) {
 	app.flow.shared();
 	app.notify();
-	const url = songUrl(await encode(app.comp));
+	const payload = await encode(app.comp);
+	const url = songUrl(payload);
 	const copy = async () => {
 		try {
 			await navigator.clipboard.writeText(url);
@@ -96,7 +97,7 @@ export async function openShare(app) {
 			toast('select the link and copy it');
 		}
 	};
-	const actions = [h('a', { class: 'btn', href: xIntentUrl(`made with @TheSeekerGame\n${url}`), target: '_blank', rel: 'noopener' }, svg(ICONS.x), 'post the link')];
+	const actions = [h('a', { class: 'btn', href: publishUrl(payload, app.from), title: 'put it on Playfield, where anyone can hear it and make their own version' }, iconEl('publish'), 'publish'), h('a', { class: 'btn', href: xIntentUrl(`made with @TheSeekerGame\n${url}`), target: '_blank', rel: 'noopener' }, svg(ICONS.x), 'post the link')];
 	if (navigator.share) {
 		actions.push(
 			h(

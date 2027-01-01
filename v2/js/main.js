@@ -12,8 +12,8 @@ import { bindLocks } from './ui/lock.js';
 import { bindFlash } from './ui/flash.js';
 import { h, toast } from './ui/dom.js';
 import { generateComposition } from './generate.js';
-import { decode, payloadFromLocation, EarlierLink } from './share.js';
-import { loadCurrent } from './storage.js';
+import { decode, payloadFromLocation, fromLocation, cleanFrom, EarlierLink } from './share.js';
+import { loadCurrent, loadFrom } from './storage.js';
 
 // What someone new hears. It stands on 48 Hz, and so do their surprises until they
 // choose another base.
@@ -180,6 +180,7 @@ class Views {
 	edit() {
 		// From here on the song lives in this browser; a reload keeps your edits.
 		history.replaceState(null, '', location.pathname);
+		this.app.scheduleSave();
 		this.change(() => this.showStudio());
 	}
 
@@ -198,15 +199,18 @@ class Views {
 
 async function boot() {
 	const { comp, from } = await initialSong();
-	const listening = from === 'link';
+	// A published song comes here to be made into another: straight to the studio with it.
+	const parent = from === 'link' ? fromLocation() : from === 'saved' ? cleanFrom(loadFrom()) : null;
+	const listening = from === 'link' && !parent;
 	bindFlash();
-	const app = new App(comp, { back: from === 'saved', listening });
+	const app = new App(comp, { back: from === 'saved', listening, from: parent });
 	app.say = toast;
 	const views = new Views(app);
 	if (listening) {
 		views.showListen();
 		warnOutdated(comp);
-	} else views.showStudio();
+	} else if (from === 'link') views.edit();
+	else views.showStudio();
 	bindKeyboard(app);
 
 	// Audio can only start, or come back after the browser paused it, inside a

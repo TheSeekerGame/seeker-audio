@@ -67,6 +67,7 @@ export const ICONS = {
 	delay: icon('<path d="M4 4v16"/><path d="M9.500 6.500v11" opacity=".8"/><path d="M15 9v6" opacity=".6"/><path d="M20.500 10.800v2.400" opacity=".4"/>'),
 	eye: icon('<path d="M2.500 12c2.500-4.500 5.800-6.500 9.500-6.500s7 2 9.500 6.500c-2.500 4.500-5.800 6.500-9.500 6.500s-7-2-9.500-6.500z"/><circle cx="12" cy="12" r="2.800"/>'),
 	tune: icon('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="3.5" r="1.4" fill="currentColor"/><circle cx="19.4" cy="16" r="1.4" fill="currentColor"/><circle cx="6.5" cy="18.5" r="1.4" fill="currentColor"/>'),
+	publish: icon('<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4.500" opacity=".55"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'),
 	video: icon('<rect x="3" y="5.500" width="13" height="13" rx="2.500"/><path d="m16 10.500 5-3v9l-5-3z"/>'),
 	draw: icon('<path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/><path d="m13.500 7 3.500 3.500"/>'),
 	select: icon('<rect x="4.500" y="4.500" width="15" height="15" rx="1.500" stroke-dasharray="3 3.200"/>'),
