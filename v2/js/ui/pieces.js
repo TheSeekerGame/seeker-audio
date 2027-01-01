@@ -1,7 +1,8 @@
 // One piece of a drum kit at a time: hear it, mute it, solo it, level it, and roll the dice
 // on it until one is right, with every one so far a step back. The same controls stand in
 // three places: beside the pattern (small), in the sound panel (a row for each piece), and
-// in a panel of its own that opens from a piece's name.
+// in a panel of its own that opens from a piece's name. Beside the pattern the dice are for
+// when the piece plays, elsewhere for how it sounds.
 
 import { h, iconEl, popover } from './dom.js';
 import { Knob } from './knob.js';
@@ -65,6 +66,31 @@ function controls(app, id, row) {
 	return { layer, act, change, mute: toggle('m', 'mute', 'mute'), solo: toggle('s', 'solo', 'solo: only this is heard'), back: step(-1, 'the sound before'), roll, on: step(1, 'the sound after'), level, count };
 }
 
+// The same three buttons for the hits of a piece in the pattern.
+function hits(app, id, row) {
+	const name = `row:${row}`;
+	const button = (cls, title, icon, fn) =>
+		h(
+			'button',
+			{
+				class: `toggle ${cls}`,
+				title,
+				'aria-label': title,
+				onclick: (event) => {
+					event.stopPropagation();
+					fn();
+				},
+			},
+			iconEl(icon),
+		);
+	const back = button('step', 'the pattern before', 'left', () => app.stepOne(name, id, -1));
+	const roll = button('roll', 'another pattern for this piece', 'roll', () => app.rollOne(name, id));
+	const on = button('step', 'the pattern after', 'right', () => app.stepOne(name, id, 1));
+	back.refresh = () => (back.disabled = !app.placeOne(name, id).back);
+	on.refresh = () => (on.disabled = !app.placeOne(name, id).on);
+	return { back, roll, on };
+}
+
 const refreshAll = (parts) => {
 	for (const part of Object.values(parts)) part.refresh?.();
 };
@@ -93,7 +119,7 @@ function nameButton(app, id, row) {
 export function rack(app, layer) {
 	const { id } = layer;
 	const rows = Array.from({ length: PIECE_ROWS }, (_, row) => {
-		const parts = controls(app, id, row);
+		const parts = { ...controls(app, id, row), ...hits(app, id, row) };
 		const name = nameButton(app, id, row);
 		const el = h('div', { class: 'rack-row' }, name, h('div', { class: 'rack-tools' }, parts.mute, parts.solo, parts.back, parts.roll, parts.on));
 		lockable(app, el, [`piece:${row}`, `row:${row}`], layer);
