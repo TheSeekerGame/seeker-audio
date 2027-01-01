@@ -8,12 +8,15 @@ import { prefs, setPref } from './storage.js';
 
 // Seconds of listening to one song before publishing it is suggested.
 const DWELL_SECONDS = 20;
+// How long, after the first surprise, the way back to the song before it is pointed at.
+const BACK_SECONDS = 12;
 
 export class Flow {
 	constructor(app) {
 		this.app = app;
 		this.hasPlayed = false;
 		this.surprises = 0;
+		this.wentBack = false;
 		this.hasPublished = !!prefs().published;
 		this.touch = matchMedia('(pointer: coarse)').matches;
 		// Seconds of playback since the song last changed.
@@ -49,9 +52,10 @@ export class Flow {
 		}
 	}
 
-	// 'play', 'surprise', 'publish', or null when there is nothing to suggest.
+	// 'play', 'surprise', 'back', 'publish', or null when there is nothing to suggest.
 	get step() {
 		if (!this.app.audio.playing) return this.hasPlayed ? null : 'play';
+		if (this.surprises === 1 && !this.wentBack && this.listened < BACK_SECONDS) return 'back';
 		if (this.hasPublished) return null;
 		return this.listened >= DWELL_SECONDS ? 'publish' : 'surprise';
 	}
@@ -65,6 +69,8 @@ export class Flow {
 				// Now and then, until it has been tried: that one can keep what is good about a song.
 				if (this.surprises > 2 && this.surprises % 3 === 0 && !this.app.locks.tried) return this.touch ? 'hold down what you like to lock it' : 'right-click what you like to lock it';
 				return this.surprises ? 'not quite? surprise again' : 'surprise makes a new song';
+			case 'back':
+				return 'the arrow brings the last song back';
 			case 'publish':
 				return 'like this one? publish it';
 			default:

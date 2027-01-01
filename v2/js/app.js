@@ -103,13 +103,18 @@ export class App {
 
 	// --- Changes and history ---------------------------------------------------
 
+	// What a step of the history holds: the song, and the published one it was made from.
+	entry() {
+		return JSON.stringify({ comp: this.comp, selected: this.selected, from: this.from });
+	}
+
 	snapshot(coalesce) {
 		const now = performance.now();
 		if (coalesce && coalesce === this.lastKey && now - this.lastTime < COALESCE_MS) {
 			this.lastTime = now;
 			return;
 		}
-		this.history.push(JSON.stringify({ comp: this.comp, selected: this.selected }));
+		this.history.push(this.entry());
 		if (this.history.length > HISTORY) this.history.shift();
 		this.future = [];
 		this.lastKey = coalesce;
@@ -157,17 +162,19 @@ export class App {
 	}
 
 	restore(entry) {
-		const { comp, selected } = JSON.parse(entry);
+		const { comp, selected, from } = JSON.parse(entry);
 		const ids = new Set(this.comp.layers.map((l) => l.id));
 		const related = comp.layers.some((l) => ids.has(l.id)) || !this.comp.layers.length;
 		this.lastKey = null;
 		if (related) {
 			this.comp = comp;
+			this.from = from;
 			this.selected = selected;
 			this.changed();
 		} else {
 			// Another song altogether: it starts from its first beat.
 			this.show(comp, this.audio.playing);
+			this.from = from;
 			this.selected = selected;
 			this.notify();
 		}
@@ -175,13 +182,14 @@ export class App {
 
 	undo() {
 		if (!this.history.length) return;
-		this.future.push(JSON.stringify({ comp: this.comp, selected: this.selected }));
+		this.flow.wentBack = true;
+		this.future.push(this.entry());
 		this.restore(this.history.pop());
 	}
 
 	redo() {
 		if (!this.future.length) return;
-		this.history.push(JSON.stringify({ comp: this.comp, selected: this.selected }));
+		this.history.push(this.entry());
 		this.restore(this.future.pop());
 	}
 

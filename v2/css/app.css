@@ -129,7 +129,7 @@ button {
 	justify-content: flex-end;
 }
 
-@media (max-width: 1240px) {
+@media (max-width: 1340px) {
 	.top {
 		grid-template-columns: 1fr auto;
 		grid-template-areas: 'identity utility' 'hero hero' 'transport transport';
@@ -196,8 +196,12 @@ button {
 	white-space: pre;
 }
 
-.hero .share {
+/* Back to the song before, and forward again. */
+.hero .btn.step {
 	width: 40px;
+}
+
+.hero .step:not(:disabled) {
 	color: var(--text);
 }
 
@@ -220,7 +224,7 @@ button {
 	}
 }
 
-@media (min-width: 1241px) and (max-width: 1640px) {
+@media (min-width: 1341px) and (max-width: 1640px) {
 	.top .brand small {
 		display: none;
 	}
@@ -2090,18 +2094,44 @@ a.menu-item {
 		right: 0;
 		bottom: 0;
 		z-index: 30;
-		display: grid;
-		grid-template-columns: auto 1fr auto auto;
-		grid-template-areas: 'modes modes style style' 'play surprise locks publish';
-		gap: 8px;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 6px;
 		padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
 		background: var(--bg);
 		border-top: 1px solid var(--line);
 	}
 
+	/* Two rows: how to be with the song, and under it the main path. */
+	.hero::before {
+		content: '';
+		order: 2;
+		flex-basis: 100%;
+	}
+
+	.hero > * {
+		order: 3;
+	}
+
 	.hero .modes {
-		grid-area: modes;
+		order: 1;
 		gap: 6px;
+	}
+
+	/* A long name gives way, so that the row stays one. */
+	.hero .style {
+		flex: 1 1 0;
+		min-width: 0;
+		max-width: max-content;
+	}
+
+	.hero .style span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.hero:has(.locks:not([hidden])) .modes svg {
+		display: none;
 	}
 
 	.hero .modes .btn {
@@ -2111,44 +2141,45 @@ a.menu-item {
 	}
 
 	.hero .style {
-		grid-area: style;
-		justify-self: end;
+		order: 1;
 		height: 34px;
 		padding: 0 12px;
 		font-size: 12px;
 	}
 
 	.hero .locks {
-		grid-area: locks;
-		height: 50px;
-		padding: 0 14px;
+		order: 1;
+		height: 34px;
+		padding: 0 11px;
+		font-size: 12px;
 	}
 
 	.hero .play-btn {
-		grid-area: play;
-		width: 50px;
-		height: 50px;
+		width: 48px;
+		height: 48px;
 	}
 
 	.hero .surprise {
-		grid-area: surprise;
+		flex: 1 1 0;
+		min-width: 0;
+		padding: 0 10px;
 		height: 50px;
 		font-size: 14px;
 	}
 
 	.hero .publish {
-		grid-area: publish;
 		height: 50px;
-		padding: 0 18px;
+		padding: 0 14px;
 		font-size: 14px;
 	}
 
-	/* Beside the other ways to be with the song. */
-	.hero .share {
-		grid-area: modes;
-		justify-self: end;
-		width: 34px;
-		height: 34px;
+	.hero .btn.step {
+		height: 50px;
+	}
+
+	/* Nothing to go back to yet. */
+	.hero.untouched .btn.step {
+		display: none;
 	}
 
 	.top .space {
@@ -3849,27 +3880,45 @@ a.menu-item {
 	}
 }
 
-/* The narrowest phones: words without their pictures. */
+/* Narrow phones: words without their pictures. */
+@media (max-width: 385px) {
+	.hero:not(.untouched) .surprise svg {
+		display: none;
+	}
+}
+
 @media (max-width: 380px) {
 	.hero .modes {
 		gap: 4px;
 	}
 
-	.hero .modes .btn svg,
-	.hero .surprise svg {
+	.hero .modes .btn svg {
 		display: none;
 	}
 
 	.hero .publish {
-		padding: 0 12px;
+		padding: 0 11px;
+	}
+}
+
+@media (max-width: 340px) {
+	.hero {
+		gap: 8px 4px;
+		padding-left: 10px;
+		padding-right: 10px;
 	}
 
-	.hero .surprise {
+	.hero .play-btn {
+		width: 44px;
+	}
+
+	.hero .btn.step {
+		width: 34px;
+	}
+
+	.hero .surprise,
+	.hero .publish {
 		padding: 0 8px;
-	}
-
-	.hero .style {
-		max-width: 92px;
-		padding: 0 9px;
+		font-size: 12px;
 	}
 }

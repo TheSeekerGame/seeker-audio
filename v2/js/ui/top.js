@@ -1,5 +1,5 @@
 // The top bar: song name, the main path (play, surprise and its style,
-// share), undo, record, the library menu, and the song's base, tempo, root, mood,
+// publish), with undo and redo on either side of surprise; share, record, the library menu, and the song's base, tempo, root, mood,
 // harmony, and form. On phones the main path becomes a dock at the bottom of the
 // screen, under the thumb.
 
@@ -74,8 +74,8 @@ export class Top {
 		this.style = h('button', { class: 'btn select style', title: 'style for surprises', onclick: () => this.openStyle() });
 		// Only there while something is locked.
 		this.locks = h('button', { class: 'btn locks', onclick: () => openLocks(app, this.locks) });
-		this.undo = h('button', { class: 'btn icon', title: 'undo (⌘Z)', 'aria-label': 'undo', onclick: () => app.undo() }, iconEl('undo'));
-		this.redo = h('button', { class: 'btn icon', title: 'redo (⇧⌘Z)', 'aria-label': 'redo', onclick: () => app.redo() }, iconEl('redo'));
+		this.undo = h('button', { class: 'btn icon step', title: 'undo (⌘Z)', 'aria-label': 'undo', onclick: () => app.undo() }, iconEl('undo'));
+		this.redo = h('button', { class: 'btn icon step', title: 'redo (⇧⌘Z)', 'aria-label': 'redo', onclick: () => app.redo() }, iconEl('redo'));
 		this.rec = h('button', { class: 'btn rec', title: 'record what you hear to a WAV file', onclick: () => this.toggleRecord() }, iconEl('rec'), h('span', { class: 'wide' }, 'rec'));
 		// The two other ways to be with the song; both lead back here.
 		const mode = (icon, name, title, onclick) => h('button', { class: 'btn', title, onclick }, iconEl(icon), h('span', {}, name));
@@ -84,7 +84,7 @@ export class Top {
 		this.publish = h('button', { class: 'btn publish', title: 'put it on SEEKER SPACE, where anyone can hear it and make their own version', onclick: () => publish(app) }, h('b', {}, 'publish', h('span', {}, ' on SEEKER SPACE')));
 		// The next step on the main path, said in a few words (for a screen reader; on screen the web says it).
 		this.caption = h('div', { class: 'hero-caption', 'aria-live': 'polite' });
-		this.hero = h('div', { class: 'hero' }, this.play, this.surprise, this.locks, this.style, this.modes, this.publish, this.share, this.caption);
+		this.hero = h('div', { class: 'hero' }, this.play, this.undo, this.surprise, this.redo, this.locks, this.style, this.modes, this.publish, this.caption);
 		this.menu = h('button', { class: 'btn icon', title: 'songs and help', 'aria-label': 'menu', onclick: () => this.openMenu() }, iconEl('menu'));
 		this.meter = h('div', { class: 'out-meter', title: 'output level' }, h('i'), h('i'));
 		this.el = h(
@@ -92,7 +92,7 @@ export class Top {
 			{ class: 'top' },
 			h('div', { class: 'top-identity' }, spaceDoor(app), h('div', { class: 'brand' }, h('b', {}, 'SEEKER', h('span', {}, ' AUDIO')), h('small', {}, 'v2')), this.name),
 			this.hero,
-			h('div', { class: 'top-utility' }, this.undo, this.redo, this.rec, this.menu),
+			h('div', { class: 'top-utility' }, this.share, this.rec, this.menu),
 			h('div', { class: 'top-transport' }, this.bases, this.tempo, this.root, this.mood, this.harmony, this.form, this.evolve, this.meter),
 		);
 		app.audio.on('meter', (m) => this.showMeter(m));
@@ -137,11 +137,13 @@ export class Top {
 		}
 		this.undo.disabled = !this.app.history.length;
 		this.redo.disabled = !this.app.future.length;
+		this.hero.classList.toggle('untouched', this.undo.disabled && this.redo.disabled);
 		const { step, caption } = this.app.flow;
 		this.play.classList.toggle('invite', step === 'play');
 		this.surprise.classList.toggle('invite', step === 'surprise');
 		this.surprise.classList.toggle('busy', this.app.preparing);
 		this.publish.classList.toggle('invite', step === 'publish');
+		this.undo.classList.toggle('invite', step === 'back');
 		if (this.caption.textContent !== caption) this.caption.textContent = caption;
 		this.renderHarmony();
 		this.renderForm();
