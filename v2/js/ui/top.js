@@ -13,7 +13,7 @@ import { lockable, openLocks } from './lock.js';
 import { encodeStored, decode } from '../share.js';
 import { library, saveToLibrary, removeFromLibrary } from '../storage.js';
 import { openPaletteEditor } from './palette.js';
-import { openShare } from './share.js';
+import { openShare, publish, spaceDoor } from './share.js';
 import { openStemsDialog } from './stems.js';
 
 const STYLE_ABOUT = {
@@ -80,16 +80,17 @@ export class Top {
 		// The two other ways to be with the song; both lead back here.
 		const mode = (icon, name, title, onclick) => h('button', { class: 'btn', title, onclick }, iconEl(icon), h('span', {}, name));
 		this.modes = h('div', { class: 'modes' }, mode('keys20', 'perform', 'play along', () => app.openPerforming()), mode('watch', 'visuals', 'watch it play: the view a shared link opens in', () => app.openListening()));
-		this.share = h('button', { class: 'btn share', title: 'share a link to this song', onclick: () => openShare(app) }, iconEl('share'), h('span', {}, 'share'));
+		this.share = h('button', { class: 'btn icon share', title: 'share a link or a video', 'aria-label': 'share', onclick: () => openShare(app) }, iconEl('share'));
+		this.publish = h('button', { class: 'btn publish', title: 'put it on SEEKER SPACE, where anyone can hear it and make their own version', onclick: () => publish(app) }, h('b', {}, 'publish', h('span', {}, ' on SEEKER SPACE')));
 		// The next step on the main path, said in a few words (for a screen reader; on screen the web says it).
 		this.caption = h('div', { class: 'hero-caption', 'aria-live': 'polite' });
-		this.hero = h('div', { class: 'hero' }, this.play, this.surprise, this.locks, this.style, this.modes, this.share, this.caption);
+		this.hero = h('div', { class: 'hero' }, this.play, this.surprise, this.locks, this.style, this.modes, this.publish, this.share, this.caption);
 		this.menu = h('button', { class: 'btn icon', title: 'songs and help', 'aria-label': 'menu', onclick: () => this.openMenu() }, iconEl('menu'));
 		this.meter = h('div', { class: 'out-meter', title: 'output level' }, h('i'), h('i'));
 		this.el = h(
 			'header',
 			{ class: 'top' },
-			h('div', { class: 'top-identity' }, h('div', { class: 'brand' }, h('b', {}, 'SEEKER', h('span', {}, ' AUDIO')), h('small', {}, 'v2')), this.name),
+			h('div', { class: 'top-identity' }, spaceDoor(app), h('div', { class: 'brand' }, h('b', {}, 'SEEKER', h('span', {}, ' AUDIO')), h('small', {}, 'v2')), this.name),
 			this.hero,
 			h('div', { class: 'top-utility' }, this.undo, this.redo, this.rec, this.menu),
 			h('div', { class: 'top-transport' }, this.bases, this.tempo, this.root, this.mood, this.harmony, this.form, this.evolve, this.meter),
@@ -140,7 +141,7 @@ export class Top {
 		this.play.classList.toggle('invite', step === 'play');
 		this.surprise.classList.toggle('invite', step === 'surprise');
 		this.surprise.classList.toggle('busy', this.app.preparing);
-		this.share.classList.toggle('invite', step === 'share');
+		this.publish.classList.toggle('invite', step === 'publish');
 		if (this.caption.textContent !== caption) this.caption.textContent = caption;
 		this.renderHarmony();
 		this.renderForm();

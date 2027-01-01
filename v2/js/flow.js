@@ -1,12 +1,12 @@
 // The path most people take through SEEKER: press play, press surprise
-// until a song feels right, then share it. Flow follows how far along the
+// until a song feels right, then publish it. Flow follows how far along the
 // listener is and names the next step, which the interface invites gently
 // with a slow ring on that step's button and a short caption. It never limits
 // what can be pressed.
 
 import { prefs, setPref } from './storage.js';
 
-// Seconds of listening to one song before sharing it is suggested.
+// Seconds of listening to one song before publishing it is suggested.
 const DWELL_SECONDS = 20;
 
 export class Flow {
@@ -14,7 +14,7 @@ export class Flow {
 		this.app = app;
 		this.hasPlayed = false;
 		this.surprises = 0;
-		this.hasShared = !!prefs().shared;
+		this.hasPublished = !!prefs().published;
 		this.touch = matchMedia('(pointer: coarse)').matches;
 		// Seconds of playback since the song last changed.
 		this.listened = 0;
@@ -34,9 +34,9 @@ export class Flow {
 		this.surprises++;
 	}
 
-	shared() {
-		this.hasShared = true;
-		setPref('shared', true);
+	published() {
+		this.hasPublished = true;
+		setPref('published', true);
 	}
 
 	tick() {
@@ -49,11 +49,11 @@ export class Flow {
 		}
 	}
 
-	// 'play', 'surprise', 'share', or null when there is nothing to suggest.
+	// 'play', 'surprise', 'publish', or null when there is nothing to suggest.
 	get step() {
 		if (!this.app.audio.playing) return this.hasPlayed ? null : 'play';
-		if (this.hasShared) return null;
-		return this.listened >= DWELL_SECONDS ? 'share' : 'surprise';
+		if (this.hasPublished) return null;
+		return this.listened >= DWELL_SECONDS ? 'publish' : 'surprise';
 	}
 
 	get caption() {
@@ -65,8 +65,8 @@ export class Flow {
 				// Now and then, until it has been tried: that one can keep what is good about a song.
 				if (this.surprises > 2 && this.surprises % 3 === 0 && !this.app.locks.tried) return this.touch ? 'hold down what you like to lock it' : 'right-click what you like to lock it';
 				return this.surprises ? 'not quite? surprise again' : 'surprise makes a new song';
-			case 'share':
-				return 'like this one? share it';
+			case 'publish':
+				return 'like this one? publish it';
 			default:
 				return this.app.audio.playing ? 'touch the dots to play along' : 'press play to listen';
 		}

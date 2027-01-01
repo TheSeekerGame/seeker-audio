@@ -330,12 +330,24 @@ export function fromLocation(loc = location) {
 	return cleanFrom(new URLSearchParams(loc.search).get('from'));
 }
 
-// Where songs are published, with this one filled in.
-export function publishUrl(payload, from = null) {
+// SEEKER SPACE, where songs are published: its front, or the published song this one came from.
+export function spaceUrl(from = null) {
 	const url = new URL('../../seeker-space/', location.href.split(/[?#]/)[0]);
+	if (from) url.searchParams.set('song', from);
+	return url.href;
+}
+
+// The same place, with this song filled in to be published.
+export function publishUrl(payload, from = null) {
+	const url = new URL(spaceUrl());
 	url.searchParams.set('publish', payload);
 	if (from) url.searchParams.set('from', from);
 	return url.href;
+}
+
+// A post on Facebook with this link in it: it takes nothing else.
+export function facebookUrl(url) {
+	return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
 }
 
 // A post on X with this text in it.

@@ -129,7 +129,7 @@ button {
 	justify-content: flex-end;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1240px) {
 	.top {
 		grid-template-columns: 1fr auto;
 		grid-template-areas: 'identity utility' 'hero hero' 'transport transport';
@@ -140,7 +140,7 @@ button {
 	}
 }
 
-/* ---------- the main path: play, surprise, share ---------- */
+/* ---------- the main path: play, surprise, publish ---------- */
 
 .hero {
 	grid-area: hero;
@@ -177,10 +177,72 @@ button {
 	font-size: 13px;
 }
 
+.hero .publish {
+	padding: 0 20px;
+	font-size: 13px;
+	color: var(--white);
+	border-color: var(--white);
+	background: #ffffff14;
+}
+
+.hero .publish:hover,
+.hero .publish.invite {
+	color: var(--inverse, #000);
+	background: var(--white);
+}
+
+.publish b {
+	font-weight: 500;
+	white-space: pre;
+}
+
 .hero .share {
-	padding: 0 18px;
+	width: 40px;
 	color: var(--text);
-	border-color: var(--line-3);
+}
+
+/* The way back to where the songs are. */
+.btn.space {
+	gap: 8px;
+	flex: none;
+	font-size: 11px;
+	letter-spacing: 0.06em;
+}
+
+.btn.space svg {
+	width: 14px;
+	height: 14px;
+}
+
+@media (max-width: 1640px) {
+	.publish b span {
+		display: none;
+	}
+}
+
+@media (min-width: 1241px) and (max-width: 1640px) {
+	.top .brand small {
+		display: none;
+	}
+
+	.top .brand b {
+		width: min-content;
+		font-size: 11px;
+		line-height: 1.25;
+		letter-spacing: 0.24em;
+	}
+
+	.top .space {
+		padding: 0 12px;
+		font-size: 10px;
+	}
+
+	.top .space span {
+		width: min-content;
+		white-space: normal;
+		line-height: 1.2;
+		text-align: left;
+	}
 }
 
 .hero .modes {
@@ -2030,7 +2092,7 @@ a.menu-item {
 		z-index: 30;
 		display: grid;
 		grid-template-columns: auto 1fr auto auto;
-		grid-template-areas: 'modes modes style style' 'play surprise locks share';
+		grid-template-areas: 'modes modes style style' 'play surprise locks publish';
 		gap: 8px;
 		padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
 		background: var(--bg);
@@ -2074,9 +2136,34 @@ a.menu-item {
 		font-size: 14px;
 	}
 
-	.hero .share {
-		grid-area: share;
+	.hero .publish {
+		grid-area: publish;
 		height: 50px;
+		padding: 0 18px;
+		font-size: 14px;
+	}
+
+	/* Beside the other ways to be with the song. */
+	.hero .share {
+		grid-area: modes;
+		justify-self: end;
+		width: 34px;
+		height: 34px;
+	}
+
+	.top .space {
+		width: 30px;
+		height: 30px;
+		padding: 0;
+	}
+
+	.listen header .space {
+		width: 36px;
+		padding: 0;
+	}
+
+	.space span {
+		display: none;
 	}
 
 	.field .center.invite::after {
@@ -2427,6 +2514,12 @@ a.menu-item {
 	text-align: center;
 	color: var(--muted);
 	font-size: 13px;
+}
+
+.listen header .space {
+	position: absolute;
+	left: max(20px, env(safe-area-inset-left));
+	top: max(14px, env(safe-area-inset-top));
 }
 
 .listen header b {
@@ -3753,5 +3846,30 @@ a.menu-item {
 	.dock .tabs button {
 		padding: 0 6px;
 		font-size: 12px;
+	}
+}
+
+/* The narrowest phones: words without their pictures. */
+@media (max-width: 380px) {
+	.hero .modes {
+		gap: 4px;
+	}
+
+	.hero .modes .btn svg,
+	.hero .surprise svg {
+		display: none;
+	}
+
+	.hero .publish {
+		padding: 0 12px;
+	}
+
+	.hero .surprise {
+		padding: 0 8px;
+	}
+
+	.hero .style {
+		max-width: 92px;
+		padding: 0 9px;
 	}
 }

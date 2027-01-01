@@ -69,6 +69,8 @@ export const ICONS = {
 	watch: icon('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M6.500 12c1.800-4.500 3.700-4.500 5.500 0s3.700 4.500 5.500 0"/>'),
 	tune: icon('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="3.5" r="1.4" fill="currentColor"/><circle cx="19.4" cy="16" r="1.4" fill="currentColor"/><circle cx="6.5" cy="18.5" r="1.4" fill="currentColor"/>'),
 	publish: icon('<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4.500" opacity=".55"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'),
+	facebook: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.600 21.500v-8.600h2.900l.45-3.400H13.600V7.350c0-.98.27-1.650 1.680-1.650h1.770V2.650c-.3-.04-1.350-.15-2.580-.15-2.550 0-4.300 1.560-4.300 4.420V9.500H7.300v3.400h2.870v8.600z"/></svg>',
+	back: icon('<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>'),
 	video: icon('<rect x="3" y="5.500" width="13" height="13" rx="2.500"/><path d="m16 10.500 5-3v9l-5-3z"/>'),
 	draw: icon('<path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/><path d="m13.500 7 3.500 3.500"/>'),
 	select: icon('<rect x="4.500" y="4.500" width="15" height="15" rx="1.500" stroke-dasharray="3 3.200"/>'),

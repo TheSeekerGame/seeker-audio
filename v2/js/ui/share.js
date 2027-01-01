@@ -1,9 +1,9 @@
-// The share dialog: a few seconds of the song as a video, and the link that holds the
+// The way to SEEKER SPACE and back, and the share dialog: a few seconds of the song as a video, and the link that holds the
 // whole of it. Every view opens the same one.
 
 import { h, iconEl, svg, ICONS, modal, toast } from './dom.js';
 import { makeClip, clipWay } from './clip.js';
-import { encode, songUrl, publishUrl, xIntentUrl } from '../share.js';
+import { encode, songUrl, spaceUrl, publishUrl, xIntentUrl, facebookUrl } from '../share.js';
 import { prefs, setPref } from '../storage.js';
 
 const SHAPE_NAMES = { square: 'square', tall: 'tall' };
@@ -84,9 +84,23 @@ export function videoPart(app, url, stop) {
 	return el;
 }
 
+// Back to SEEKER SPACE; with a song that came from there, to that song.
+export function spaceDoor(app) {
+	const door = h('a', { class: 'btn space', title: 'back to SEEKER SPACE' }, iconEl('back'), h('span', {}, 'SEEKER SPACE'));
+	const point = () => (door.href = spaceUrl(app.from));
+	app.subscribe(point);
+	point();
+	return door;
+}
+
+// On to SEEKER SPACE with the song. It is still here on the way back.
+export async function publish(app) {
+	if (!app.comp.layers.length) return toast('nothing to publish yet');
+	app.flow.published();
+	location.assign(publishUrl(await encode(app.comp), app.from));
+}
+
 export async function openShare(app) {
-	app.flow.shared();
-	app.notify();
 	const payload = await encode(app.comp);
 	const url = songUrl(payload);
 	const copy = async () => {
@@ -97,7 +111,7 @@ export async function openShare(app) {
 			toast('select the link and copy it');
 		}
 	};
-	const actions = [h('a', { class: 'btn', href: publishUrl(payload, app.from), title: 'put it on SEEKER SPACE, where anyone can hear it and make their own version' }, iconEl('publish'), 'publish'), h('a', { class: 'btn', href: xIntentUrl(`made with @TheSeekerGame\n${url}`), target: '_blank', rel: 'noopener' }, svg(ICONS.x), 'post the link')];
+	const actions = [h('a', { class: 'btn', href: xIntentUrl(`made with @TheSeekerGame\n${url}`), target: '_blank', rel: 'noopener' }, svg(ICONS.x), 'post the link'), h('a', { class: 'btn', href: facebookUrl(url), target: '_blank', rel: 'noopener' }, svg(ICONS.facebook), 'facebook')];
 	if (navigator.share) {
 		actions.push(
 			h(
