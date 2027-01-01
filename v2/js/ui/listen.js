@@ -8,7 +8,7 @@ import { h, svg, iconEl, ICONS } from './dom.js';
 import { Scene, COLORS } from './scene.js';
 import { WavePane, StereoPane, SonogramPane, WHITE } from './visuals.js';
 import { PerformPanel } from './perform.js';
-import { openShare, spaceDoor } from './share.js';
+import { openShare, spaceDoor, followUs } from './share.js';
 import { Performance } from '../perform.js';
 import { Scope } from '../audio/scope.js';
 import { moodFor } from '../state.js';
@@ -51,7 +51,7 @@ export class Listen extends Scene {
 		this.el = h(
 			'div',
 			{ class: 'listen' },
-			h('header', {}, spaceDoor(app), h('b', {}, 'SEEKER AUDIO')),
+			h('header', {}, spaceDoor(app), h('b', {}, 'SEEKER AUDIO'), followUs()),
 			h('div', { class: 'side left' }, this.wave.el, this.sonogram.el),
 			this.web,
 			h('div', { class: 'side right' }, this.stereo.el, this.ridges.el),

@@ -346,6 +346,9 @@ export function publishUrl(payload, from = null) {
 	return url.href;
 }
 
+// Where we are to be followed.
+export const FOLLOW = 'https://x.com/TheSeekerGame';
+
 // A post on Facebook with this link in it: it takes nothing else.
 export function facebookUrl(url) {
 	return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;

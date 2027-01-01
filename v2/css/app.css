@@ -205,6 +205,37 @@ button {
 	color: var(--text);
 }
 
+.follow {
+	flex: none;
+	gap: 8px;
+}
+
+.follow svg.eye {
+	width: 24px;
+	height: 14px;
+	color: var(--white);
+}
+
+/* Where there is no room for it, it is in the menu and under what is shared. */
+@media (max-width: 800px) {
+	.top .follow {
+		display: none;
+	}
+}
+
+@media (max-width: 640px) {
+	.listen header .follow {
+		display: none;
+	}
+}
+
+.modal .after {
+	display: flex;
+	margin-top: 16px;
+	padding-top: 16px;
+	border-top: 1px solid var(--line);
+}
+
 /* The way back to where the songs are. */
 .btn.space {
 	gap: 8px;
@@ -2547,10 +2578,19 @@ a.menu-item {
 	font-size: 13px;
 }
 
-.listen header .space {
+.listen header .space,
+.listen header .follow {
 	position: absolute;
-	left: max(20px, env(safe-area-inset-left));
 	top: max(14px, env(safe-area-inset-top));
+}
+
+.listen header .space {
+	left: max(20px, env(safe-area-inset-left));
+}
+
+.listen header .follow {
+	right: max(20px, env(safe-area-inset-right));
+	font-size: 11px;
 }
 
 .listen header b {
@@ -3877,6 +3917,40 @@ a.menu-item {
 	.dock .tabs button {
 		padding: 0 6px;
 		font-size: 12px;
+	}
+}
+
+/* Small tablets and narrow windows: one row, words without their pictures. */
+@media (min-width: 641px) and (max-width: 860px) {
+	.hero {
+		gap: 6px;
+	}
+
+	.hero > * {
+		flex: none;
+	}
+
+	/* A long name gives way. */
+	.hero .style {
+		flex: 0 1 auto;
+		min-width: 0;
+	}
+
+	.hero .style span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.hero .btn svg:not(.step svg, .style svg, .locks svg) {
+		display: none;
+	}
+
+	.hero .btn:not(.icon) {
+		padding: 0 11px;
+	}
+
+	.hero .btn.step {
+		width: 36px;
 	}
 }
 

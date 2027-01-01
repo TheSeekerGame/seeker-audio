@@ -3,7 +3,7 @@
 
 import { h, iconEl, svg, ICONS, modal, toast } from './dom.js';
 import { makeClip, clipWay } from './clip.js';
-import { encode, songUrl, spaceUrl, publishUrl, xIntentUrl, facebookUrl } from '../share.js';
+import { encode, songUrl, spaceUrl, publishUrl, xIntentUrl, facebookUrl, FOLLOW } from '../share.js';
 import { prefs, setPref } from '../storage.js';
 
 const SHAPE_NAMES = { square: 'square', tall: 'tall' };
@@ -93,6 +93,8 @@ export function spaceDoor(app) {
 	return door;
 }
 
+export const followUs = () => h('a', { class: 'btn follow', href: FOLLOW, target: '_blank', rel: 'noopener', title: '@TheSeekerGame on X' }, iconEl('roll'), 'follow us');
+
 // On to SEEKER SPACE with the song. It is still here on the way back.
 export async function publish(app) {
 	if (!app.comp.layers.length) return toast('nothing to publish yet');
@@ -129,6 +131,7 @@ export async function openShare(app) {
 			(await clipWay()) ? videoPart(app, url, stop) : null,
 			h('div', { class: 'link-box' }, h('code', {}, url), h('button', { class: 'btn small', onclick: copy }, iconEl('copy'), 'copy link')),
 			h('div', { class: 'actions', style: { justifyContent: 'flex-start' } }, ...actions),
+			h('div', { class: 'after' }, followUs()),
 		].filter(Boolean),
 		{ onClose: () => stop.abort() },
 	);

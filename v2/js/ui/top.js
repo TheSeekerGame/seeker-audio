@@ -10,10 +10,10 @@ import { MOODS } from '../moods.js';
 import { changePalette, moodFor, MAX_BARS, MAX_SECTIONS, METERS, SECTION_TONES } from '../state.js';
 import { STYLES, STYLE_ORDER, letHarmonyMove } from '../generate.js';
 import { lockable, openLocks } from './lock.js';
-import { encodeStored, decode, spaceUrl } from '../share.js';
+import { encodeStored, decode, spaceUrl, FOLLOW } from '../share.js';
 import { library, saveToLibrary, removeFromLibrary } from '../storage.js';
 import { openPaletteEditor } from './palette.js';
-import { openShare, publish, spaceDoor } from './share.js';
+import { openShare, publish, spaceDoor, followUs } from './share.js';
 import { openStemsDialog } from './stems.js';
 
 const STYLE_ABOUT = {
@@ -92,7 +92,7 @@ export class Top {
 			{ class: 'top' },
 			h('div', { class: 'top-identity' }, spaceDoor(app), h('div', { class: 'brand' }, h('b', {}, 'SEEKER', h('span', {}, ' AUDIO')), h('small', {}, 'v2')), this.name),
 			this.hero,
-			h('div', { class: 'top-utility' }, this.share, this.rec, this.menu),
+			h('div', { class: 'top-utility' }, followUs(), this.share, this.rec, this.menu),
 			h('div', { class: 'top-transport' }, this.bases, this.tempo, this.root, this.mood, this.harmony, this.form, this.evolve, this.meter),
 		);
 		app.audio.on('meter', (m) => this.showMeter(m));
@@ -594,6 +594,7 @@ export class Top {
 				h('small', {}, 'play notes and control the song from the keyboard'),
 			),
 			h('a', { class: 'menu-item', href: spaceUrl() }, 'seeker space', h('small', {}, 'songs others have published, to play and remix')),
+			h('a', { class: 'menu-item', href: FOLLOW, target: '_blank', rel: 'noopener' }, 'follow us', h('small', {}, '@TheSeekerGame on X')),
 			h('a', { class: 'menu-item', href: '../' }, 'the first SEEKER AUDIO', h('small', {}, 'version 1, with every link ever shared from it')),
 		);
 		popover(this.menu, items, { align: 'end' });
