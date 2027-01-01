@@ -101,7 +101,7 @@ export async function openShare(app) {
 		actions.push(
 			h(
 				'button',
-				{ class: 'btn', onclick: () => navigator.share({ title: `${app.comp.name} — SEEKER`, url }).catch(() => {}) },
+				{ class: 'btn', onclick: () => navigator.share({ title: `${app.comp.name} — SEEKER AUDIO`, url }).catch(() => {}) },
 				iconEl('share'),
 				'more…',
 			),

@@ -3,21 +3,21 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-		<title>SEEKER — mathematical music engine</title>
+		<title>SEEKER AUDIO — mathematical music engine</title>
 		<meta name="description" content="A mathematical music engine in the browser. Free and open source." />
 		<meta name="theme-color" content="#000000" />
 		<meta property="og:type" content="website" />
-		<meta property="og:title" content="SEEKER — mathematical music engine" />
+		<meta property="og:title" content="SEEKER AUDIO — mathematical music engine" />
 		<meta property="og:description" content="Press play." />
-		<meta property="og:image" content="https://theseekergame.github.io/seeker-audio/v2/og.png?2" />
+		<meta property="og:image" content="https://theseekergame.github.io/seeker-audio/v2/og.png?3" />
 		<meta property="og:image:width" content="1200" />
 		<meta property="og:image:height" content="630" />
 		<meta property="og:image:alt" content="A spiral web of notes glowing as they sound, with a play button in the middle and the sound wave beside it" />
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="twitter:site" content="@TheSeekerGame" />
-		<meta name="twitter:title" content="SEEKER — mathematical music engine" />
+		<meta name="twitter:title" content="SEEKER AUDIO — mathematical music engine" />
 		<meta name="twitter:description" content="Press play." />
-		<meta name="twitter:image" content="https://theseekergame.github.io/seeker-audio/v2/og.png?2" />
+		<meta name="twitter:image" content="https://theseekergame.github.io/seeker-audio/v2/og.png?3" />
 		<link rel="icon" type="image/png" href="../favicon.png" />
 		<link rel="apple-touch-icon" href="../favicon.png" />
 		<link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -28,7 +28,7 @@
 	</head>
 	<body>
 		<div id="app" class="app">
-			<noscript style="padding: 24px; color: #a9a9b2">SEEKER needs JavaScript and Web Audio to make sound.</noscript>
+			<noscript style="padding: 24px; color: #a9a9b2">SEEKER AUDIO needs JavaScript and Web Audio to make sound.</noscript>
 		</div>
 		<script>
 			// A browser that cached some files before an update and some after can
@@ -62,7 +62,7 @@
 					reload.onclick = function () { location.reload(); };
 					var note = document.createElement('div');
 					note.className = 'boot-failed';
-					note.append('SEEKER could not start. Reload to try again; if it keeps happening, this browser may be too old.', reload);
+					note.append('SEEKER AUDIO could not start. Reload to try again; if it keeps happening, this browser may be too old.', reload);
 					document.getElementById('app').replaceChildren(note);
 				}
 				window.addEventListener('error', failed);

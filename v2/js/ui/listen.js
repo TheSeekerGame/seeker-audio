@@ -51,7 +51,7 @@ export class Listen extends Scene {
 		this.el = h(
 			'div',
 			{ class: 'listen' },
-			h('header', {}, h('b', {}, 'SEEKER')),
+			h('header', {}, h('b', {}, 'SEEKER AUDIO')),
 			h('div', { class: 'side left' }, this.wave.el, this.sonogram.el),
 			this.web,
 			h('div', { class: 'side right' }, this.stereo.el, this.ridges.el),
@@ -179,7 +179,7 @@ export class Listen extends Scene {
 		this.key = 'set';
 		const { base, form } = comp;
 		this.name.textContent = comp.name;
-		document.title = `${comp.name} — SEEKER`;
+		document.title = `${comp.name} — SEEKER AUDIO`;
 		this.about.textContent = [STYLES[comp.style]?.name, moodFor(comp.palette)?.name, `${tempoLabel(comp.tempo, base)} bpm`, `${base} hz`].filter((x, i, all) => x && all.indexOf(x) === i).join(' · ');
 		this.setLayers();
 		// One line for each section, filling as it passes; where sections stand on

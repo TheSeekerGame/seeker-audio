@@ -49,7 +49,7 @@ async function initialSong() {
 }
 
 function warnOutdated(comp) {
-	if (comp.outdated) toast('this link was made with an earlier SEEKER — it may sound a little different');
+	if (comp.outdated) toast('this link was made with an earlier SEEKER AUDIO — it may sound a little different');
 }
 
 // Physical key positions, so the layout works on any keyboard language.

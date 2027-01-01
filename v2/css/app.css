@@ -2072,6 +2072,13 @@ a.menu-item {
 		display: none;
 	}
 
+	.brand b {
+		width: min-content;
+		font-size: 11px;
+		line-height: 1.25;
+		letter-spacing: 0.24em;
+	}
+
 	.main {
 		padding: 10px 10px calc(134px + env(safe-area-inset-bottom));
 		gap: 10px;

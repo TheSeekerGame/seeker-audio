@@ -152,7 +152,7 @@ function aboutText(comp, bars, gain, returns) {
 		return `${ratioLabel(ratio)} (${+((root * ratio[0]) / ratio[1]).toFixed(3)} Hz)`;
 	});
 	return [
-		`${comp.name} — stems from SEEKER`,
+		`${comp.name} — stems from SEEKER AUDIO`,
 		'',
 		`tempo: ${bpm} BPM exactly (${tempoLabel(comp.tempo, comp.base)} shown in the app)`,
 		`length: ${bars} bars of ${comp.meter}/4 from bar 1, plus ${TAIL_SECONDS} seconds for tails to ring out`,

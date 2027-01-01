@@ -89,7 +89,7 @@ export class Top {
 		this.el = h(
 			'header',
 			{ class: 'top' },
-			h('div', { class: 'top-identity' }, h('div', { class: 'brand' }, h('b', {}, 'SEEKER'), h('small', {}, 'v2')), this.name),
+			h('div', { class: 'top-identity' }, h('div', { class: 'brand' }, h('b', {}, 'SEEKER', h('span', {}, ' AUDIO')), h('small', {}, 'v2')), this.name),
 			this.hero,
 			h('div', { class: 'top-utility' }, this.undo, this.redo, this.rec, this.menu),
 			h('div', { class: 'top-transport' }, this.bases, this.tempo, this.root, this.mood, this.harmony, this.form, this.evolve, this.meter),
@@ -590,7 +590,7 @@ export class Top {
 				'keyboard',
 				h('small', {}, 'play notes and control the song from the keyboard'),
 			),
-			h('a', { class: 'menu-item', href: '../' }, 'the first SEEKER', h('small', {}, 'version 1, with every link ever shared from it')),
+			h('a', { class: 'menu-item', href: '../' }, 'the first SEEKER AUDIO', h('small', {}, 'version 1, with every link ever shared from it')),
 		);
 		popover(this.menu, items, { align: 'end' });
 	}
@@ -627,7 +627,7 @@ export function openAbout() {
 		h(
 			'p',
 			{},
-			'A song stands on a base of 48, 42, 36, or 32 Hz, and SEEKER plays only pitches of the form base × X / 2ⁿ — whole-number harmonics of the base and its lower octaves, folded into whatever octave you need. 9/8, 19/16, and 7/4 belong; ratios like 4/3 or 6/5, whose denominators are not powers of two, do not.',
+			'A song stands on a base of 48, 42, 36, or 32 Hz, and SEEKER AUDIO plays only pitches of the form base × X / 2ⁿ — whole-number harmonics of the base and its lower octaves, folded into whatever octave you need. 9/8, 19/16, and 7/4 belong; ratios like 4/3 or 6/5, whose denominators are not powers of two, do not.',
 		),
 		h(
 			'p',
@@ -639,7 +639,7 @@ export function openAbout() {
 		h(
 			'p',
 			{},
-			'SEEKER is part of The Seeker and is free and open source (MIT or Apache-2.0). ',
+			'SEEKER AUDIO is part of The Seeker and is free and open source (MIT or Apache-2.0). ',
 			h('a', { href: 'https://github.com/TheSeekerGame/seeker-audio', target: '_blank', rel: 'noopener', style: { color: 'var(--text)' } }, 'Source on GitHub'),
 			'.',
 		),

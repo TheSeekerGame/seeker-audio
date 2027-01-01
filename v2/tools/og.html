@@ -8,7 +8,7 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
-		<title>SEEKER link preview</title>
+		<title>SEEKER AUDIO link preview</title>
 		<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 		<link rel="stylesheet" href="../css/app.css" />
 		<style>
@@ -17,10 +17,10 @@
 			.card .web { position: absolute; left: 22px; top: 8px; width: 299px; }
 			.card .center { color: #fff !important; }
 			.card .center svg { width: 34%; height: 34%; }
-			.card .words { position: absolute; left: 352px; top: 76px; }
-			.card h1 { margin: 0; font-size: 34px; font-weight: 600; letter-spacing: 0.27em; line-height: 1; }
-			.card p { margin: 13px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
-			.card .of-wave { position: absolute; left: 352px; right: 30px; top: 162px; height: 92px; }
+			.card .words { position: absolute; left: 352px; top: 54px; }
+			.card h1 { margin: 0; font-size: 34px; font-weight: 600; letter-spacing: 0.27em; line-height: 1.22; }
+			.card p { margin: 11px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+			.card .of-wave { position: absolute; left: 352px; right: 30px; top: 178px; height: 86px; }
 			.card .of-wave .view { -webkit-mask-image: linear-gradient(to right, #000 80%, transparent); mask-image: linear-gradient(to right, #000 80%, transparent); }
 			.card figcaption { display: none; }
 		</style>
@@ -58,7 +58,7 @@
 			window.ResizeObserver = class { observe() {} };
 			const app = { comp, audio, preparing: false, subscribe() {}, togglePlay() {} };
 			const view = new Listen(app, { edit() {} });
-			const card = h('div', { class: 'card listen' }, view.web, h('div', { class: 'words' }, h('h1', {}, 'SEEKER'), h('p', {}, 'mathematical music engine')), view.wave.el);
+			const card = h('div', { class: 'card listen' }, view.web, h('div', { class: 'words' }, h('h1', {}, 'SEEKER', h('br'), 'AUDIO'), h('p', {}, 'mathematical music engine')), view.wave.el);
 			view.el = card;
 			document.body.append(card);
 			view.enter();

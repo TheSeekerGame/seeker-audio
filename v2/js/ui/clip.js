@@ -121,8 +121,8 @@ class Picture {
 		g.font = font(25, 600);
 		if (tall) {
 			g.textAlign = 'left';
-			g.fillText('S E E K E R', 64, 210);
-		} else g.fillText('S E E K E R', width - 64, line + 4);
+			g.fillText('S E E K E R  A U D I O', 64, 210);
+		} else g.fillText('S E E K E R  A U D I O', width - 64, line + 4);
 	}
 }
 
