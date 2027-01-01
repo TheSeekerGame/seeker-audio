@@ -2,7 +2,7 @@
 
 A music studio that runs entirely in the browser. Press **surprise** and hear a whole new song, already mixed. Every note is a harmonic of one low tone, and every song fits in a link.
 
-**Play it at <https://theseekergame.github.io/seeker-audio/v2/>.** The [first SEEKER](https://theseekergame.github.io/seeker-audio/) stays where it was, with every link ever shared from it. A link from the first version opened here goes there by itself.
+**Play it at <https://seekerspace.net/seeker-audio/v2/>.** The [first SEEKER](https://seekerspace.net/seeker-audio/) stays where it was, with every link ever shared from it. A link from the first version opened here goes there by itself.
 
 ## Using it
 
@@ -16,8 +16,8 @@ A music studio that runs entirely in the browser. Press **surprise** and hear a 
 - **Every drum by itself.** The kick, snare, hats, and the rest each have mute, solo, a level, and a roll of their own, beside the pattern and in the sound panel. Roll a snare as often as you like: ‹ and › walk through every one it has had. Click its name for the knobs, or to take that drum straight from another kit.
 - **A shared link opens to be listened to.** The web of notes fills the page and moves with the music: its threads bend where the sound has energy, notes light up and draw lines to each other, drums leave marks on the circle around it, and the ring in the middle is one cycle of the base. Beside it are the wave, the stereo as a rhombus, the spectrum, and every layer's level. The only things to press are play, *perform*, *share*, and *edit this song*, which opens the studio with the music still playing. From the studio, *perform* and *visuals* lead there, and each of the three leads to the other two.
 - **Perform.** Play along with a shared song: four rows of six keys, an octave each and always in its harmonics, with an instrument of their own under them (eight to choose from, each in several kinds, and the same six knobs for all), and for every track mute, solo, a filter (left takes the highs, right the lows), and sends to the space and the echo that last only while you hold them. Under each track runs what it does next, and a countdown in bars and beats says when the next drop or break comes. What is built up toward a drop lets go right on it: let go a little early, it waits; held on too long, it ends by itself. Nothing of it changes the song or its link.
-- **Undo** brings back the song before a surprise. **rec** records what you hear, *export stems* in the menu renders every layer to its own WAV, **publish** takes the song to [SEEKER SPACE](https://theseekergame.github.io/seeker-space/), where others can hear it and make their own version, and **share** copies the link or makes a video: a few seconds around the drop, drawn by the same code as the listening view and encoded in the browser, faster than it plays (`js/ui/clip.js`, `js/mp4.js`).
-- **Publish** puts the song on [SEEKER SPACE](https://theseekergame.github.io/seeker-space/), where anyone can play it and make their own version. A song opened from there remembers what it was made from. Other pages can play, draw, and film songs through one file, `js/embed.js`.
+- **Undo** brings back the song before a surprise. **rec** records what you hear, *export stems* in the menu renders every layer to its own WAV, **publish** takes the song to [SEEKER SPACE](https://seekerspace.net/), where others can hear it and make their own version, and **share** copies the link or makes a video: a few seconds around the drop, drawn by the same code as the listening view and encoded in the browser, faster than it plays (`js/ui/clip.js`, `js/mp4.js`).
+- **Publish** puts the song on [SEEKER SPACE](https://seekerspace.net/), where anyone can play it and make their own version. A song opened from there remembers what it was made from. Other pages can play, draw, and film songs through one file, `js/embed.js`.
 
 ## How it sounds the way it does
 
