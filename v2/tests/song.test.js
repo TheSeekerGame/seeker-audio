@@ -6,6 +6,8 @@ import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { generateComposition, generatePattern, evolvePattern, letHarmonyMove, STYLE_ORDER, STYLES } from '../js/generate.js';
 import { movesIn, writtenOut } from '../js/patterns.js';
+import { sits, rubs } from '../js/lines.js';
+import { Locks, keepLocked } from '../js/locks.js';
 import { shadows } from '../js/notes.js';
 import { Rng } from '../js/rng.js';
 import { encode, encodeStored, decode, EarlierLink } from '../js/share.js';
@@ -139,7 +141,7 @@ test('links from the first SEEKER are recognized and left to it', async () => {
 	await assert.rejects(decode(old), EarlierLink);
 });
 
-test('links of versions 7 to 9 bring back the same songs', async () => {
+test('links of versions 7 to 10 bring back the same songs', async () => {
 	for (const [link, hash] of [
 		['g7.x.ab.ue7h', '535e0c407d08'],
 		['g7.0-36.2g.0r8f', '6e34dcaa79e5'],
@@ -165,6 +167,13 @@ test('links of versions 7 to 9 bring back the same songs', async () => {
 		['g9.x-42.ab.vgvq', 'fc21f324bde7'],
 		['g9.11-36.2i.yna4', 'fe4d9d33bcfd'],
 		['g9.10-32.c.u8i4', 'c737c04259b5'],
+		['g10.10.dx.zheq', 'c8212e44ce91'],
+		['g10.3.dy.qdyv', '1434647bc440'],
+		['g10.x-42.e7.6a2a', '102ff714e604'],
+		['g10.9-36.2i.n4uj', 'cd89ff584966'],
+		['g10.1-32.c.41gr', 'df331cd0473e'],
+		['g10.2.e1.0opp', 'ad50c59e6a61'],
+		['g10.0.e2.4906', '64fc7060dc49'],
 	]) {
 		const c = await decode(link);
 		assert.ok(!c.outdated, link);
@@ -302,6 +311,81 @@ test('shadows show every row a harmony takes a note to', () => {
 	// A loop as long as the harmony has one place for each note.
 	const long = shadows({ rate: 1, length: 8, notes: [[0, 0, 4, 0.8, 1], [4, 0, 4, 0.8, 1]] }, [0, 5], 4);
 	assert.deepEqual(long.map((x) => x.shifts), [[0], [5]]);
+});
+
+// The rows of a layer that sound at a beat.
+const soundingAt = ({ pattern: { rate, length, notes } }, beat) => notes.filter(([at, , len]) => [0, length].some((turn) => (beat * rate) % length + turn >= at && (beat * rate) % length + turn < at + len)).map((x) => x[1]);
+const centsIn = (c, row) => 1200 * Math.log2(indexValue(c.palette, row));
+// How the notes of a line stand over the bass and beside the bed, for 32 bars.
+function standing(c, line) {
+	const bass = c.layers.find((l) => l.role === 'bass');
+	const beds = c.layers.filter((l) => l.role === 'chords' || l.role === 'drone');
+	const out = { all: 0, fit: 0, off: 0, rub: 0 };
+	let ground = 0;
+	for (let from = 0; from / line.pattern.rate < 32 * c.meter; from += line.pattern.length) {
+		for (const [s, row] of line.pattern.notes) {
+			const beat = (from + s) / line.pattern.rate + 1e-6;
+			ground = bass ? Math.min(...soundingAt(bass, beat), Infinity) : 0;
+			if (ground === Infinity) continue;
+			const fit = sits(centsIn(c, row) - centsIn(c, ground));
+			out.all++;
+			out.fit += fit;
+			if (fit < 0.5) out.off++;
+			if (beds.some((l) => soundingAt(l, beat).some((r) => rubs(centsIn(c, row) - centsIn(c, r))))) out.rub++;
+		}
+	}
+	return out;
+}
+
+test('a line belongs to the bass and the bed under it, and says something twice', () => {
+	const sum = (version) => {
+		const all = { all: 0, fit: 0, off: 0, rub: 0 };
+		for (let i = 0; i < 500; i++) {
+			const c = generateComposition(i * 389 + 6, i % 2 ? 'house' : null, BASES[i % 4], version);
+			for (const line of c.layers.filter((l) => l.role === 'arp')) {
+				const one = standing(c, line);
+				for (const key in all) all[key] += one[key];
+				if (version === 10) continue;
+				const { length, rate, notes } = line.pattern;
+				const bar = c.meter * rate;
+				assert.equal(length % bar, 0, 'whole bars');
+				assert.ok(notes.length >= 4);
+			}
+			if (version === 10) continue;
+			const line = c.layers.find((l) => l.role === 'arp');
+			if (!line) continue;
+			assert.ok(new Set(line.pattern.notes.map((x) => x[1])).size > 2, 'more than two tones');
+			// The rhythm of one half is nearly that of the other.
+			const on = new Set(line.pattern.notes.map((x) => x[0]));
+			const same = [...on].filter((s) => on.has((s + line.pattern.length / 2) % line.pattern.length)).length / on.size;
+			told.push(same);
+		}
+		return { fit: all.fit / all.all, off: all.off / all.all, rub: all.rub / all.all };
+	};
+	const told = [];
+	const [before, now] = [10, 11].map(sum);
+	assert.ok(now.fit > before.fit + 0.02, `${before.fit} ${now.fit}`);
+	assert.ok(now.off < 0.03 && now.rub < 0.03, JSON.stringify(now));
+	assert.ok(told.reduce((a, b) => a + b, 0) / told.length > 0.8);
+});
+
+test('a line by hand, or over a bass or a bed that was kept, is written for what is there', () => {
+	const all = { all: 0, off: 0, rub: 0 };
+	const add = (one) => Object.keys(all).forEach((key) => (all[key] += one[key]));
+	for (let i = 0; i < 160; i++) {
+		const now = generateComposition(i * 53 + 8, 'techno', 48);
+		const line = now.layers.find((l) => l.role === 'arp');
+		if (!line) continue;
+		add(standing(now, { ...line, pattern: generatePattern(now, line, new Rng(i)) }));
+		const locks = new Locks();
+		const bass = now.layers.find((l) => l.role === 'bass');
+		const bed = now.layers.find((l) => l.role === 'chords');
+		for (const l of i % 2 ? [bass] : [bass, bed]) if (l) locks.lock('notes', l.id);
+		locks.lock('mood');
+		const { comp } = keepLocked(generateComposition(i * 59 + 1, 'techno', 48), now, locks);
+		for (const l of comp.layers.filter((x) => x.role === 'arp')) add(standing(comp, l));
+	}
+	assert.ok(all.all > 5000 && all.off / all.all < 0.05 && all.rub / all.all < 0.06, JSON.stringify(all));
 });
 
 test('no two lines tell the same tune', () => {

@@ -11,7 +11,7 @@
 // whatever is not locked about it is new.
 
 import { cleanComposition, cleanPattern, changePalette, moveLayer, clone, isDrums, newLayer, MAX_LAYERS, MAX_STEPS, MAX_FX } from './state.js';
-import { generateComposition, generatePattern, randomParams, randomEffectParams, pickEngine, roleOctave, fitRegister, temperOf, sidechainFor, looseKit, letHarmonyMove, LOOSE_ROWS } from './generate.js';
+import { generateComposition, generatePattern, randomParams, randomEffectParams, pickEngine, roleOctave, fitRegister, temperOf, sidechainFor, looseKit, rewriteLines, letHarmonyMove, LOOSE_ROWS } from './generate.js';
 import { remapIndex } from './tuning.js';
 import { Rng } from './rng.js';
 import { effectDefaults } from './instruments.js';
@@ -265,6 +265,8 @@ export function keepLocked(made, now, locks) {
 
 	const temper = temperOf(comp);
 	const taken = new Set();
+	// Those whose notes stay, or some of them.
+	const sung = new Set();
 	for (const old of now.layers) {
 		if (!locks.set(old.id).size) continue;
 		const held = (id) => locks.has(id, old.id);
@@ -297,6 +299,7 @@ export function keepLocked(made, now, locks) {
 		}
 		taken.add(layer);
 		moved.push([old.id, layer.id]);
+		if (['layer', 'notes', 'rate', 'length', 'octave'].some(held)) sung.add(layer);
 
 		// As it was, but in this song's harmonics, and at the height it was at.
 		const same = moveLayer(clone(old), now.palette, comp.palette);
@@ -327,6 +330,8 @@ export function keepLocked(made, now, locks) {
 			}
 		}
 	}
+	// A line belongs to the bass and the bed it was written over. Over others it is another.
+	if (has('mood') || has('harmony') || has('meter') || [...sung].some((l) => ['bass', 'chords', 'arp'].includes(l.role))) rewriteLines(comp, rng, (l) => sung.has(l));
 	// A whole kit that stays has its small parts already; new ones over them would be twice.
 	const whole = comp.layers.find((l) => taken.has(l) && l.engine === 'drums' && hasKick(l) && l.pattern.notes.some((x) => LOOSE_ROWS.has(x[1])));
 	if (whole) comp.layers = comp.layers.filter((l) => l === whole || l.engine !== 'drums' || taken.has(l) || hasKick(l));

@@ -723,9 +723,10 @@ export function movingBass(h, rng) {
 // The notes a pattern plays under a harmony that moves it bar by bar, written down, so what
 // is heard is what is seen. The loop becomes as long as the harmony needs. Where that is
 // more than a pattern can hold, the harmony moves at half the length. If even that is too
-// much a bass is held for a bar each, and anything else stays where it is.
-export function writtenOut(pattern, moves, meter, { bass = true } = {}) {
-	if (!moves.some((s) => s !== moves[0])) return moves[0] ? { ...pattern, notes: pattern.notes.map(([s, row, ...x]) => [s, row + moves[0], ...x]) } : pattern;
+// much a bass is held for a bar each, and anything else stays where it is. `place` says
+// where a row goes in a bar, if it is more than moving all of them by as much.
+export function writtenOut(pattern, moves, meter, { bass = true, place = null } = {}) {
+	if (!place && !moves.some((s) => s !== moves[0])) return moves[0] ? { ...pattern, notes: pattern.notes.map(([s, row, ...x]) => [s, row + moves[0], ...x]) } : pattern;
 	let { rate, length, notes } = pattern;
 	const times = (k) => {
 		rate *= k;
@@ -749,7 +750,8 @@ export function writtenOut(pattern, moves, meter, { bass = true } = {}) {
 	for (let from = 0; from < whole; from += length) {
 		for (const [s, row, len, ...x] of notes) {
 			const at = from + s;
-			if (at < whole) out.push([at, row + steps[Math.floor(at / bar + 1e-9) % steps.length], Math.min(len, whole - at), ...x]);
+			const move = steps[Math.floor(at / bar + 1e-9) % steps.length];
+			if (at < whole) out.push([at, place ? place(row, move) : row + move, Math.min(len, whole - at), ...x]);
 		}
 	}
 	out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
