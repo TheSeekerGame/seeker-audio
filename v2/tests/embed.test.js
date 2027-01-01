@@ -21,7 +21,7 @@ test('a remix remembers the published song it came from', async () => {
 	for (const bad of ['', '?from=', '?from=%3Cscript%3E', '?from=abc']) assert.equal(fromLocation({ search: bad }), null);
 	globalThis.location = new URL('https://theseekergame.github.io/seeker-audio/v2/?x=1#y');
 	const payload = await encode(generateComposition(5, null, 48));
-	assert.equal(publishUrl(payload, 'k3x9q2mw-1a2b3c4d'), `https://theseekergame.github.io/playfield/?publish=${payload}&from=k3x9q2mw-1a2b3c4d`);
+	assert.equal(publishUrl(payload, 'k3x9q2mw-1a2b3c4d'), `https://theseekergame.github.io/seeker-radio/?publish=${payload}&from=k3x9q2mw-1a2b3c4d`);
 	assert.ok(songUrl(payload).startsWith('https://theseekergame.github.io/seeker-audio/v2/?s='));
 	delete globalThis.location;
 });

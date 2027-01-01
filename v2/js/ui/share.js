@@ -97,7 +97,7 @@ export async function openShare(app) {
 			toast('select the link and copy it');
 		}
 	};
-	const actions = [h('a', { class: 'btn', href: publishUrl(payload, app.from), title: 'put it on Playfield, where anyone can hear it and make their own version' }, iconEl('publish'), 'publish'), h('a', { class: 'btn', href: xIntentUrl(`made with @TheSeekerGame\n${url}`), target: '_blank', rel: 'noopener' }, svg(ICONS.x), 'post the link')];
+	const actions = [h('a', { class: 'btn', href: publishUrl(payload, app.from), title: 'put it on SEEKER RADIO, where anyone can hear it and make their own version' }, iconEl('publish'), 'publish'), h('a', { class: 'btn', href: xIntentUrl(`made with @TheSeekerGame\n${url}`), target: '_blank', rel: 'noopener' }, svg(ICONS.x), 'post the link')];
 	if (navigator.share) {
 		actions.push(
 			h(
