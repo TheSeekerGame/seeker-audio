@@ -590,7 +590,7 @@ export class Top {
 				'keyboard',
 				h('small', {}, 'play notes and control the song from the keyboard'),
 			),
-			h('a', { class: 'menu-item', href: '../../seeker-radio/' }, 'seeker radio', h('small', {}, 'songs others have published, to play and remix')),
+			h('a', { class: 'menu-item', href: '../../seeker-space/' }, 'seeker space', h('small', {}, 'songs others have published, to play and remix')),
 			h('a', { class: 'menu-item', href: '../' }, 'the first SEEKER AUDIO', h('small', {}, 'version 1, with every link ever shared from it')),
 		);
 		popover(this.menu, items, { align: 'end' });

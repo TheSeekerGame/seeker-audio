@@ -322,7 +322,7 @@ export function payloadFromLocation(loc = location) {
 	return match ? match[1] : null;
 }
 
-// The published song this one was made from, by its name on SEEKER RADIO ("k3x9q2mw-1a2b3c4d").
+// The published song this one was made from, by its name on SEEKER SPACE ("k3x9q2mw-1a2b3c4d").
 const PUBLISHED = /^[a-z0-9]{4,24}-[0-9a-f]{8}$/;
 export const cleanFrom = (id) => (PUBLISHED.test(id || '') ? id : null);
 
@@ -332,7 +332,7 @@ export function fromLocation(loc = location) {
 
 // Where songs are published, with this one filled in.
 export function publishUrl(payload, from = null) {
-	const url = new URL('../../seeker-radio/', location.href.split(/[?#]/)[0]);
+	const url = new URL('../../seeker-space/', location.href.split(/[?#]/)[0]);
 	url.searchParams.set('publish', payload);
 	if (from) url.searchParams.set('from', from);
 	return url.href;

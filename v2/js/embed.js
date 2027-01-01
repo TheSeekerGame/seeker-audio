@@ -1,6 +1,6 @@
 // SEEKER AUDIO for other pages: read a song from its link, play it, and show it, without
 // the studio. Everything here is meant to stay as it is; the rest of this folder may
-// change. SEEKER RADIO (github.com/TheSeekerGame/seeker-radio) is built on it.
+// change. SEEKER SPACE (github.com/TheSeekerGame/seeker-space) is built on it.
 //
 //   import { readSong, Player, drawCover, LiveWeb } from '…/seeker-audio/v2/js/embed.js';
 //   const song = await readSong('g10.3.dx.ritw');
