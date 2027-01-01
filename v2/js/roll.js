@@ -113,7 +113,7 @@ const LAYER = {
 			});
 		},
 	),
-	// These have a ✦ of their own in the app; here is only what they put back.
+	// These have a roll of their own in the app; here is only what they put back.
 	notes: noteParts,
 	sound: field(
 		({ layer }) => ({ params: layer.params, pieces: layer.pieces ?? null }),

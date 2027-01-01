@@ -1,4 +1,4 @@
-// The top bar: song name, the main path (play, ✦ surprise and its style,
+// The top bar: song name, the main path (play, surprise and its style,
 // share), undo, record, the library menu, and the song's base, tempo, root, mood,
 // harmony, and form. On phones the main path becomes a dock at the bottom of the
 // screen, under the thumb.
@@ -70,7 +70,7 @@ export class Top {
 		lockable(app, this.mood, 'mood');
 		lockable(app, this.harmony, 'harmony');
 		lockable(app, this.form, 'form');
-		this.surprise = h('button', { class: 'btn primary surprise', title: 'a whole new song — right-click anything to lock it, and it stays', onclick: () => app.surprise() }, '✦ surprise');
+		this.surprise = h('button', { class: 'btn primary surprise', title: 'a whole new song — right-click anything to lock it, and it stays', onclick: () => app.surprise() }, iconEl('roll'), 'surprise');
 		this.style = h('button', { class: 'btn select style', title: 'style for surprises', onclick: () => this.openStyle() });
 		// Only there while something is locked.
 		this.locks = h('button', { class: 'btn locks', onclick: () => openLocks(app, this.locks) });
@@ -79,7 +79,7 @@ export class Top {
 		this.rec = h('button', { class: 'btn rec', title: 'record what you hear to a WAV file', onclick: () => this.toggleRecord() }, iconEl('rec'), h('span', { class: 'wide' }, 'rec'));
 		// The two other ways to be with the song; both lead back here.
 		const mode = (icon, name, title, onclick) => h('button', { class: 'btn', title, onclick }, iconEl(icon), h('span', {}, name));
-		this.modes = h('div', { class: 'modes' }, mode('keys20', 'perform', 'play along', () => app.openPerforming()), mode('eye', 'visuals', 'watch it play: the view a shared link opens in', () => app.openListening()));
+		this.modes = h('div', { class: 'modes' }, mode('keys20', 'perform', 'play along', () => app.openPerforming()), mode('watch', 'visuals', 'watch it play: the view a shared link opens in', () => app.openListening()));
 		this.share = h('button', { class: 'btn share', title: 'share a link to this song', onclick: () => openShare(app) }, iconEl('share'), h('span', {}, 'share'));
 		// The next step on the main path, said in a few words (for a screen reader; on screen the web says it).
 		this.caption = h('div', { class: 'hero-caption', 'aria-live': 'polite' });
@@ -131,7 +131,7 @@ export class Top {
 			this.locked = locked;
 			this.locks.hidden = !locked;
 			this.locks.replaceChildren(iconEl('lock'), String(locked));
-			this.locks.title = `${locked} locked: no ✦ changes ${locked === 1 ? 'it' : 'them'} — open to unlock`;
+			this.locks.title = `${locked} locked: no roll changes ${locked === 1 ? 'it' : 'them'} — open to unlock`;
 			this.locks.setAttribute('aria-label', `${locked} locked`);
 		}
 		this.undo.disabled = !this.app.history.length;
@@ -148,7 +148,7 @@ export class Top {
 
 	// The tone everything is a harmonic of. Surprises keep it.
 	makeBases() {
-		const buttons = BASES.map((hz) => h('button', { role: 'radio', title: `base ${hz} Hz: every pitch and tempo is a harmonic of it. ✦ surprise keeps your choice`, onclick: () => this.app.setBase(hz) }, String(hz)));
+		const buttons = BASES.map((hz) => h('button', { role: 'radio', title: `base ${hz} Hz: every pitch and tempo is a harmonic of it. Surprise keeps your choice`, onclick: () => this.app.setBase(hz) }, String(hz)));
 		const el = h('div', { class: 'seg bases', role: 'radiogroup', 'aria-label': 'base in hertz' }, ...buttons, h('span', { class: 'unit' }, 'hz'));
 		el.refresh = (base) =>
 			buttons.forEach((b, i) => {
@@ -270,7 +270,7 @@ export class Top {
 		popover(
 			this.style,
 			[
-				h('div', { class: 'heading' }, 'style for ✦ surprise'),
+				h('div', { class: 'heading' }, 'style for surprise'),
 				...options.map((id) =>
 					h(
 						'button',
@@ -309,7 +309,7 @@ export class Top {
 			...this.cells,
 			mini('−', 'one bar fewer', () => app.change((c) => c.harmony.length > 1 && c.harmony.pop()), comp.harmony.length <= 1),
 			mini('+', 'one bar more', () => app.change((c) => c.harmony.length < MAX_BARS && c.harmony.push(0)), comp.harmony.length >= MAX_BARS),
-			mini('✦', 'new harmony', () => app.newHarmony()),
+			mini(iconEl('roll'), 'new harmony', () => app.newHarmony()),
 		);
 	}
 
@@ -659,7 +659,7 @@ export function openShortcuts() {
 		row('q w e r t y u i o p', 'play notes, two octaves up'),
 		row('⌘Z  /  ⇧⌘Z', 'undo / redo'),
 		row('1 – 8', 'select a layer'),
-		row('right click / long press', 'lock it: no ✦ changes it'),
+		row('right click / long press', 'lock it: no roll changes it'),
 		h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => close() }, 'close')),
 	]));
 }

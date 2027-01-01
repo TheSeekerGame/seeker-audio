@@ -160,7 +160,7 @@ button {
 	height: 14px;
 }
 
-/* While playing, stop stays quiet so ✦ surprise is the one bright button. */
+/* While playing, stop stays quiet so surprise is the one bright button. */
 .hero .play-btn.on {
 	background: none;
 	color: var(--text);
@@ -361,6 +361,31 @@ a.btn {
 	width: 14px;
 	height: 14px;
 	flex: none;
+}
+
+/* The Seeker's eye, on everything that makes something new. It is wider than other icons. */
+button svg.eye {
+	display: block;
+	width: 20px;
+	height: 12px;
+	flex: none;
+}
+
+.hero .surprise svg.eye {
+	width: 27px;
+	height: 16px;
+}
+
+.hero .surprise {
+	gap: 9px;
+}
+
+.harmony .mini svg.eye,
+button.toggle svg.eye,
+.roll-btn svg.eye {
+	width: 17px;
+	height: 10px;
+	margin: auto;
 }
 
 .btn.rec.on {
@@ -1544,7 +1569,7 @@ a.menu-item {
 
 /* ---------- locks ---------- */
 
-/* Whatever a ✦ can change can be locked (right click or long press), and then it
+/* Whatever a roll can change can be locked (right click or long press), and then it
    wears a padlock. */
 [data-lockable] {
 	-webkit-touch-callout: none;
@@ -2254,7 +2279,7 @@ a.menu-item {
 	opacity: 0.25;
 }
 
-/* At a knob's corners: ✦ while it is pointed at, back while there is a way back. */
+/* At a knob's corners: roll while it is pointed at, back while there is a way back. */
 .knob .roll-btn {
 	position: absolute;
 	top: -7px;

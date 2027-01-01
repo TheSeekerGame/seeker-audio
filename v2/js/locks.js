@@ -1,5 +1,5 @@
-// Locks: what the listener wants to keep. Everything a ✦ can change can be locked, and
-// then no ✦ changes it: not a surprise, not a new sound or pattern, not evolve. Hands
+// Locks: what the listener wants to keep. Everything a roll can change can be locked, and
+// then no roll changes it: not a surprise, not a new sound or pattern, not evolve. Hands
 // still can.
 //
 // Locks belong to the listener, not to the song: they stay in this browser and never

@@ -95,7 +95,7 @@ export class Editor {
 	renderEmpty() {
 		this.head.replaceChildren(h('div', { class: 'title' }, 'nothing here yet'));
 		this.body.replaceChildren(
-			h('div', { class: 'section' }, h('p', { class: 'hint', style: { padding: 0 } }, 'add a layer from the list, or press ✦ surprise for a whole new song.')),
+			h('div', { class: 'section' }, h('p', { class: 'hint', style: { padding: 0 } }, 'add a layer from the list, or press surprise for a whole new song.')),
 		);
 	}
 
@@ -119,7 +119,7 @@ export class Editor {
 		);
 	}
 
-	// Back and on through what a ✦ beside them has made.
+	// Back and on through what a roll beside them has made.
 	steps(id, layer) {
 		const app = this.app;
 		const make = (dir, title) => h('button', { class: 'btn small icon step', title, 'aria-label': title, onclick: () => app.stepOne(id, layer.id, dir) }, iconEl(dir < 0 ? 'left' : 'right'));
@@ -187,7 +187,7 @@ export class Editor {
 			h('button', { class: 'btn small', title: 'move all notes a step later', 'aria-label': 'later', onclick: () => mutate((l) => rotate(l, 1)) }, iconEl('later')),
 			h('button', { class: 'btn small', title: 'clear', onclick: () => mutate((l) => (l.pattern.notes = [])) }, 'clear'),
 			h('button', { class: 'btn small', title: 'change a note or two', onclick: () => app.evolveLayer() }, iconEl('evolve'), 'vary'),
-			lock(h('button', { class: 'btn small primary', title: 'new pattern', onclick: () => app.newPattern() }, '✦ new pattern'), 'notes'),
+			lock(h('button', { class: 'btn small primary', title: 'new pattern', onclick: () => app.newPattern() }, iconEl('roll'), 'new pattern'), 'notes'),
 			...this.steps('notes', layer),
 		);
 		const toolbar = h(
@@ -250,7 +250,7 @@ export class Editor {
 				h('span', {}, def.name),
 				h('span', { class: 'about' }, def.about),
 				h('span', { class: 'spacer' }),
-				lock(h('button', { class: 'btn small primary', onclick: () => app.newSound() }, '✦ new sound'), 'sound'),
+				lock(h('button', { class: 'btn small primary', onclick: () => app.newSound() }, iconEl('roll'), 'new sound'), 'sound'),
 				...this.steps('sound', layer),
 			),
 			knobs,
@@ -267,9 +267,9 @@ export class Editor {
 					'div',
 					{ class: 'section-head' },
 					h('span', {}, 'pieces'),
-					h('span', { class: 'about' }, '✦ gives one piece another sound, ‹ brings the last one back'),
+					h('span', { class: 'about' }, 'roll one piece for another sound, ‹ brings the last one back'),
 					h('span', { class: 'spacer' }),
-					h('button', { class: 'btn small', title: 'another sound for every piece that is not locked', onclick: () => app.rollKit(app.selected) }, '✦ all pieces'),
+					h('button', { class: 'btn small', title: 'another sound for every piece that is not locked', onclick: () => app.rollKit(app.selected) }, iconEl('roll'), 'all pieces'),
 				),
 				list,
 			);
@@ -331,7 +331,7 @@ export class Editor {
 						{ class: 'fx-head' },
 						h('button', { class: `toggle${fx.on ? ' on' : ''}`, title: fx.on ? 'turn off' : 'turn on', 'aria-pressed': String(fx.on), onclick: () => app.change((c) => (c.layers[index].fx[i].on = !fx.on)) }, svg('<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v7"/><path d="M7 7.5a7 7 0 1 0 10 0"/></svg>')),
 						h('span', { class: 'name' }, def.name),
-						h('button', { class: 'btn small icon', title: '✦ new settings', onclick: () => app.newEffectSettings(index, i) }, '✦'),
+						h('button', { class: 'btn small icon', title: 'new settings', 'aria-label': 'new settings', onclick: () => app.newEffectSettings(index, i) }, iconEl('roll')),
 						i > 0 ? h('button', { class: 'btn small icon', title: 'move earlier', 'aria-label': 'move earlier', onclick: () => move(-1) }, iconEl('left')) : null,
 						i < layer.fx.length - 1 ? h('button', { class: 'btn small icon', title: 'move later', 'aria-label': 'move later', onclick: () => move(1) }, iconEl('right')) : null,
 						h('button', { class: 'btn small icon', title: 'remove', 'aria-label': 'remove effect', onclick: () => app.change((c) => c.layers[index].fx.splice(i, 1)) }, iconEl('close')),

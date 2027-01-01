@@ -77,10 +77,10 @@ export class PerformPanel {
 		this.pads = h('div', { class: 'pads' });
 		// On a phone it opens the sound; elsewhere that is in sight already.
 		this.name = h('button', { class: 'name', title: 'change the sound', onclick: openSound });
-		const button = (icon, title, onclick) => h('button', { class: 'btn small icon', title, 'aria-label': title, onclick }, icon === '✦' ? '✦' : iconEl(icon));
+		const button = (icon, title, onclick) => h('button', { class: 'btn small icon', title, 'aria-label': title, onclick }, iconEl(icon));
 		this.back = button('left', 'the sound before', () => (performance.stepSound(-1), this.refresh()));
 		this.on = button('right', 'the sound after', () => (performance.stepSound(1), this.refresh()));
-		this.roll = button('✦', 'another sound', () => (performance.newSound(), this.refresh()));
+		this.roll = button('roll', 'another sound', () => (performance.newSound(), this.refresh()));
 		this.level = h('input', { type: 'range', class: 'level', min: '0', max: '1', step: '0.01', value: String(performance.level), title: 'level of the keys', 'aria-label': 'level of the keys', oninput: () => this.setLevel(), onchange: () => this.level.blur() });
 		this.soundEl = h('div', { class: 'sound' });
 		this.keysEl = h('section', { class: 'perform-keys', 'aria-label': 'keys' }, this.soundEl, h('div', { class: 'board' }, this.pads, h('div', { class: 'under' }, this.back, this.name, this.on, this.roll, this.level)));

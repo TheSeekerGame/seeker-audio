@@ -103,13 +103,14 @@ export class Layers {
 						{
 							class: 'toggle',
 							title: 'new pattern and sound for this layer',
+							'aria-label': 'new pattern and sound for this layer',
 							onclick: (event) => {
 								event.stopPropagation();
 								this.app.select(index);
 								this.app.newLayerIdea(index);
 							},
 						},
-						'✦',
+						iconEl('roll'),
 					),
 				),
 			);
@@ -119,7 +120,7 @@ export class Layers {
 		this.list.replaceChildren(...this.rows);
 		this.showSection(this.app.section ?? -1);
 		if (!comp.layers.length) {
-			this.list.append(h('div', { class: 'hint', style: { padding: '12px 4px' } }, 'no layers yet — add one, or press ✦ surprise'));
+			this.list.append(h('div', { class: 'hint', style: { padding: '12px 4px' } }, 'no layers yet — add one, or press surprise'));
 		}
 	}
 

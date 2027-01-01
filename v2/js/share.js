@@ -3,7 +3,7 @@
 // that link previews fetch fresh. Links with the song in the fragment (#s=…)
 // still open. Two forms, and a link uses the shorter:
 //
-//   seed  "g4.7-42.2kq8f0.k3x1[.patch]": a song made by ✦ is rebuilt from its
+//   seed  "g4.7-42.2kq8f0.k3x1[.patch]": a song made by a roll is rebuilt from its
 //         generator version, style, base (left out for 48 Hz), and seed; the four
 //         characters after the seed fingerprint the generated song, so one that no
 //         longer comes out the same is recognized. Edits since then travel as a

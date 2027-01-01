@@ -402,7 +402,7 @@ export class Grid {
 		this.app.notify();
 	}
 
-	// Keeps what is picked in step with the pattern: undo and ✦ change it too.
+	// Keeps what is picked in step with the pattern: undo and rolls change it too.
 	follow(layer) {
 		const now = `${layer.id} ${JSON.stringify(layer.pattern.notes)}`;
 		if (now === this.followed) return;
@@ -530,10 +530,10 @@ export class Grid {
 			const more = this.mode === 'draw' ? h('span', { class: 'what mouse' }, h('kbd', {}, 'shift'), ' click: louder/softer · ', h('kbd', {}, 'alt'), ' click: sometimes') : null;
 			return this.bar.replaceChildren(h('span', { class: 'what' }, text), ...(more ? [more] : []));
 		}
-		const button = (label, title, onclick) => h('button', { class: 'btn small', title, onclick }, label);
+		const button = (label, title, onclick) => h('button', { class: 'btn small', title, onclick }, ...[label].flat());
 		this.bar.replaceChildren(
 			h('span', { class: 'what' }, `${n} ${n === 1 ? 'note' : 'notes'}`),
-			button('✦ reroll', 'other notes in place of these', () => this.roll()),
+			button([iconEl('roll'), 'reroll'], 'other notes in place of these', () => this.roll()),
 			button('repeat', 'the same again right behind them (⌘D)', () => this.work((p) => repeatNotes(p, this.picked))),
 			button('delete', 'delete (backspace)', () => this.work((p) => removeNotes(p, this.picked))),
 			h('button', { class: 'btn small icon', title: 'let go of them (esc)', 'aria-label': 'let go of them', onclick: () => this.pick([]) }, iconEl('close')),

@@ -21,7 +21,7 @@ const COALESCE_MS = 900;
 // How long a song may keep the listener waiting for its measured mix. After that
 // it starts on a rough one, and the faders glide when the measured one arrives.
 const PATIENCE_MS = 1300;
-// Surprises made ahead of time, so ✦ answers at once.
+// Surprises made ahead of time, so a roll answers at once.
 const AHEAD = 2;
 // How long what is locked must stand still before they are fitted to it again.
 const SETTLE_MS = 600;
@@ -39,7 +39,7 @@ export class App {
 		// The published song this one is made from, for as long as it is this one.
 		this.from = from;
 		this.listening = listening;
-		// What no ✦ may change, and every sound each piece of a kit has had.
+		// What no roll may change, and every sound each piece of a kit has had.
 		this.locks = new Locks();
 		this.locks.restore(loadLocks(), back ? this.comp : null);
 		this.trails = new Trails();
@@ -442,7 +442,7 @@ export class App {
 
 	// --- One thing at a time -------------------------------------------------------
 
-	// A change made by a ✦, remembered as a step of the thing it changes.
+	// A change made by a roll, remembered as a step of the thing it changes.
 	tracked(id, layer, fn) {
 		const before = readOne(this.comp, id, layer);
 		this.change((comp) => {

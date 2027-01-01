@@ -1,4 +1,4 @@
-// A short flash where a button was pressed that does its thing at once: a ✦, a step back,
+// A short flash where a button was pressed that does its thing at once: a roll, a step back,
 // a repeat. One that stays on or off, or is one of several to choose from, shows that by
 // itself. The flash lies over the button, since many are drawn anew by what they do.
 

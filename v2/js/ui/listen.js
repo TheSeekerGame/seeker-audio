@@ -45,7 +45,7 @@ export class Listen extends Scene {
 		this.play = h('button', { class: 'btn icon', onclick: () => app.togglePlay() });
 		this.tabs = ['keys', 'sound', 'tracks'].map((id) => h('button', { 'data-for': id, onclick: () => this.showPart(id) }, id));
 		const way = (icon, name, title, onclick) => h('button', { class: 'btn way', title, 'aria-label': name, onclick }, iconEl(icon), h('span', {}, name));
-		this.dock = h('div', { class: 'dock' }, this.play, h('div', { class: 'seg tabs' }, ...this.tabs), way('eye', 'visuals', 'watch it play', () => this.stopPerforming()), way('draw', 'edit', 'open it in the studio', edit), way('share', 'share', 'share a link to this song', share));
+		this.dock = h('div', { class: 'dock' }, this.play, h('div', { class: 'seg tabs' }, ...this.tabs), way('watch', 'visuals', 'watch it play', () => this.stopPerforming()), way('draw', 'edit', 'open it in the studio', edit), way('share', 'share', 'share a link to this song', share));
 		this.performance = new Performance(app);
 		this.panel = null;
 		this.el = h(

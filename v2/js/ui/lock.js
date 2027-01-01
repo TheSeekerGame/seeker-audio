@@ -1,7 +1,7 @@
-// Locks and single rolls in the interface. Anything a ✦ can change is made `lockable`: a
+// Locks and single rolls in the interface. Anything a roll can change is made `lockable`: a
 // right click on it, or a long press where there is no mouse, opens a small menu with one
-// line for it and one for each wider thing it belongs to: back, ✦, on, and its lock. While
-// it is locked it wears a padlock. Knobs and choices have back and ✦ at their corners too.
+// line for it and one for each wider thing it belongs to: back, roll, on, and its lock. While
+// it is locked it wears a padlock. Knobs and choices have back and roll at their corners too.
 
 import { h, iconEl, popover, closePopover } from './dom.js';
 import { INSTRUMENTS, EFFECTS, paramLabel } from '../instruments.js';
@@ -72,7 +72,7 @@ export function lockButton(app, id, layer, title = '') {
 		const on = app.locks.has(id, layer?.id);
 		el.classList.toggle('on', on);
 		el.replaceChildren(iconEl(on ? 'lock' : 'unlock'));
-		el.title = on ? `${title} is locked: no ✦ changes it` : `lock ${title}: no ✦ will change it`;
+		el.title = on ? `${title} is locked: no roll changes it` : `lock ${title}: no roll will change it`;
 		el.setAttribute('aria-label', on ? `unlock ${title}` : `lock ${title}`);
 		el.setAttribute('aria-pressed', String(on));
 	};
@@ -80,11 +80,11 @@ export function lockButton(app, id, layer, title = '') {
 	return el;
 }
 
-// What the menu can roll: the ✦ on whole layers are here as well.
+// What the menu can roll, whole layers included.
 const WHOLE = new Set(['layer', 'sound', 'notes', 'harmony']);
 const rollable = (id, layer) => WHOLE.has(id) || id.startsWith('piece:') || canRoll(id, layer);
 
-// Back, ✦, and on for one thing. A press here is never one on what is underneath.
+// Back, roll, and on for one thing. A press here is never one on what is underneath.
 function rollButtons(app, id, layer) {
 	const press = (fn) => (event) => {
 		event.stopPropagation();
@@ -93,7 +93,7 @@ function rollButtons(app, id, layer) {
 	const layerId = layer?.id ?? null;
 	const button = (cls, title, content, fn) => h('button', { class: `roll-btn ${cls}`, title, 'aria-label': title, tabindex: '-1', onclick: press(fn), onpointerdown: (e) => e.stopPropagation(), ondblclick: (e) => e.stopPropagation() }, content);
 	const back = button('back', 'the one before', iconEl('left'), () => app.stepOne(id, layerId, -1));
-	const roll = button('roll', 'another', '✦', () => app.rollOne(id, layerId));
+	const roll = button('roll', 'another', iconEl('roll'), () => app.rollOne(id, layerId));
 	const on = button('on', 'the one after', iconEl('right'), () => app.stepOne(id, layerId, 1));
 	const refresh = () => {
 		const place = app.placeOne(id, layerId);
@@ -134,7 +134,7 @@ function openMenu(app, el, x, y) {
 			line.classList.toggle('held', held);
 			name.textContent = lockName(held ? lockOf() : id, layer);
 			lock.replaceChildren(iconEl(held ? 'lock' : 'unlock'));
-			lock.title = held ? 'unlock' : 'lock: no ✦ changes it';
+			lock.title = held ? 'unlock' : 'lock: no roll changes it';
 			lock.setAttribute('aria-label', held ? 'unlock' : 'lock');
 			lock.setAttribute('aria-pressed', String(held));
 		};
@@ -220,7 +220,7 @@ export function openLocks(app, anchor) {
 		el?.replaceChildren(...content(list));
 	};
 	const content = (list) => [
-		h('div', { class: 'heading' }, 'locked — no ✦ changes these'),
+		h('div', { class: 'heading' }, 'locked — no roll changes these'),
 		...list.map(([id, layer]) =>
 			h(
 				'button',

@@ -40,7 +40,7 @@ function controls(app, id, row) {
 		};
 		return el;
 	};
-	const roll = h('button', { class: 'toggle roll', title: 'another sound for this piece', 'aria-label': 'another sound', onclick: act((index) => app.rollPiece(index, row)) }, '✦');
+	const roll = h('button', { class: 'toggle roll', title: 'another sound for this piece', 'aria-label': 'another sound', onclick: act((index) => app.rollPiece(index, row)) }, iconEl('roll'));
 	const level = h('input', {
 		class: 'level',
 		type: 'range',
@@ -158,7 +158,7 @@ export function openPiece(app, id, row, anchor) {
 	const from = h('small');
 	const lock = lockButton(app, `piece:${row}`, first, 'this sound');
 	const hear = h('button', { class: 'btn small icon', title: 'hear it', 'aria-label': 'hear it', onclick: act((index) => app.hearPiece(index, row, true)) }, iconEl('play'));
-	const big = h('button', { class: 'btn primary', onclick: act((index) => app.rollPiece(index, row)) }, '✦ another');
+	const big = h('button', { class: 'btn primary', onclick: act((index) => app.rollPiece(index, row)) }, iconEl('roll'), 'another');
 	const own = h('button', { class: 'btn small', title: 'back to the piece this kit came with', onclick: act((index) => app.resetPiece(index, row)) }, "the kit's own");
 	const kits = h(
 		'div',
