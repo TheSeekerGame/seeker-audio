@@ -70,8 +70,8 @@ export class Top {
 		lockable(app, this.mood, 'mood');
 		lockable(app, this.harmony, 'harmony');
 		lockable(app, this.form, 'form');
-		this.surprise = h('button', { class: 'btn primary surprise', title: 'a whole new song — right-click anything to lock it, and it stays', onclick: () => app.surprise() }, iconEl('roll'), 'surprise');
-		this.style = h('button', { class: 'btn select style', title: 'style for surprises', onclick: () => this.openStyle() });
+		this.surprise = h('button', { class: 'btn primary surprise', title: 'a whole new song — right-click anything to lock it, and it stays', onclick: () => app.surprise() }, iconEl('roll'), 'new song');
+		this.style = h('button', { class: 'btn select style', title: 'style for new songs', onclick: () => this.openStyle() });
 		// Only there while something is locked.
 		this.locks = h('button', { class: 'btn locks', onclick: () => openLocks(app, this.locks) });
 		this.undo = h('button', { class: 'btn icon step', title: 'undo (⌘Z)', 'aria-label': 'undo', onclick: () => app.undo() }, iconEl('undo'));
@@ -151,7 +151,7 @@ export class Top {
 
 	// The tone everything is a harmonic of. Surprises keep it.
 	makeBases() {
-		const buttons = BASES.map((hz) => h('button', { role: 'radio', title: `base ${hz} Hz: every pitch and tempo is a harmonic of it. Surprise keeps your choice`, onclick: () => this.app.setBase(hz) }, String(hz)));
+		const buttons = BASES.map((hz) => h('button', { role: 'radio', title: `base ${hz} Hz: every pitch and tempo is a harmonic of it. New songs keep your choice`, onclick: () => this.app.setBase(hz) }, String(hz)));
 		const el = h('div', { class: 'seg bases', role: 'radiogroup', 'aria-label': 'base in hertz' }, ...buttons, h('span', { class: 'unit' }, 'hz'));
 		el.refresh = (base) =>
 			buttons.forEach((b, i) => {
@@ -273,7 +273,7 @@ export class Top {
 		popover(
 			this.style,
 			[
-				h('div', { class: 'heading' }, 'style for surprise'),
+				h('div', { class: 'heading' }, 'style for new songs'),
 				...options.map((id) =>
 					h(
 						'button',

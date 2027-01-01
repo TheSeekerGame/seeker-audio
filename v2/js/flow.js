@@ -1,4 +1,4 @@
-// The path most people take through SEEKER: press play, press surprise
+// The path most people take through SEEKER: press play, press "new song"
 // until a song feels right, then publish it. Flow follows how far along the
 // listener is and names the next step, which the interface invites gently
 // with a slow ring on that step's button and a short caption. It never limits
@@ -68,7 +68,7 @@ export class Flow {
 			case 'surprise':
 				// Now and then, until it has been tried: that one can keep what is good about a song.
 				if (this.surprises > 2 && this.surprises % 3 === 0 && !this.app.locks.tried) return this.touch ? 'hold down what you like to lock it' : 'right-click what you like to lock it';
-				return this.surprises ? 'not quite? surprise again' : 'surprise makes a new song';
+				return this.surprises ? 'not quite? press new song again' : 'press new song for another one';
 			case 'back':
 				return 'the arrow brings the last song back';
 			case 'publish':

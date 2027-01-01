@@ -95,7 +95,7 @@ export class Editor {
 	renderEmpty() {
 		this.head.replaceChildren(h('div', { class: 'title' }, 'nothing here yet'));
 		this.body.replaceChildren(
-			h('div', { class: 'section' }, h('p', { class: 'hint', style: { padding: 0 } }, 'add a layer from the list, or press surprise for a whole new song.')),
+			h('div', { class: 'section' }, h('p', { class: 'hint', style: { padding: 0 } }, 'add a layer from the list, or press new song for a whole other one.')),
 		);
 	}
 

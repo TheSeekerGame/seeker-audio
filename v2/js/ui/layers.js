@@ -120,7 +120,7 @@ export class Layers {
 		this.list.replaceChildren(...this.rows);
 		this.showSection(this.app.section ?? -1);
 		if (!comp.layers.length) {
-			this.list.append(h('div', { class: 'hint', style: { padding: '12px 4px' } }, 'no layers yet — add one, or press surprise'));
+			this.list.append(h('div', { class: 'hint', style: { padding: '12px 4px' } }, 'no layers yet — add one, or press new song'));
 		}
 	}
 
