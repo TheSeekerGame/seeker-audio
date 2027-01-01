@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- SEEKER SPACE was at theseekergame.github.io/seeker-space/ before it had a domain. A browser
+     keeps an account for the address it was made at, and only a page at that address can read
+     it. This one hands it to SEEKER SPACE and to nobody else, after the # of an address, which
+     is not sent to any server. SEEKER SPACE takes it only if it has just asked for it. -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<meta name="referrer" content="no-referrer" />
+		<title>SEEKER SPACE</title>
+		<style>
+			body {
+				background: #000;
+			}
+		</style>
+	</head>
+	<body>
+		<script>
+			(function () {
+				var local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+				var to = local ? new URLSearchParams(location.search).get('to') : 'https://seekerspace.net/?you';
+				var kept = null;
+				['seeker-space.me', 'seeker-radio.me', 'playfield.me'].forEach(function (place) {
+					try {
+						var found = JSON.parse(localStorage.getItem(place));
+						if (!kept && found && (found.secret || found.extension)) kept = { secret: found.secret, extension: found.extension, name: found.name, safe: found.safe };
+					} catch (e) {}
+				});
+				if (local && !/^http:\/\/(localhost|127\.0\.0\.1):\d+\//.test(to)) return;
+				location.replace(to + '#account=' + encodeURIComponent(JSON.stringify(kept)));
+			})();
+		</script>
+	</body>
+</html>

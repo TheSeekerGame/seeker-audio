@@ -331,8 +331,9 @@ export function fromLocation(loc = location) {
 }
 
 // SEEKER SPACE, where songs are published: its front, or the published song this one came from.
+// On its own domain the studio is a folder of it; elsewhere the two are beside each other.
 export function spaceUrl(from = null) {
-	const url = new URL('../../seeker-space/', location.href.split(/[?#]/)[0]);
+	const url = new URL(location.hostname === 'seekerspace.net' ? '/' : '../../seeker-space/', location.href.split(/[?#]/)[0]);
 	if (from) url.searchParams.set('song', from);
 	return url.href;
 }

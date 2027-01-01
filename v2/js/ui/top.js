@@ -10,7 +10,7 @@ import { MOODS } from '../moods.js';
 import { changePalette, moodFor, MAX_BARS, MAX_SECTIONS, METERS, SECTION_TONES } from '../state.js';
 import { STYLES, STYLE_ORDER, letHarmonyMove } from '../generate.js';
 import { lockable, openLocks } from './lock.js';
-import { encodeStored, decode } from '../share.js';
+import { encodeStored, decode, spaceUrl } from '../share.js';
 import { library, saveToLibrary, removeFromLibrary } from '../storage.js';
 import { openPaletteEditor } from './palette.js';
 import { openShare, publish, spaceDoor } from './share.js';
@@ -591,7 +591,7 @@ export class Top {
 				'keyboard',
 				h('small', {}, 'play notes and control the song from the keyboard'),
 			),
-			h('a', { class: 'menu-item', href: '../../seeker-space/' }, 'seeker space', h('small', {}, 'songs others have published, to play and remix')),
+			h('a', { class: 'menu-item', href: spaceUrl() }, 'seeker space', h('small', {}, 'songs others have published, to play and remix')),
 			h('a', { class: 'menu-item', href: '../' }, 'the first SEEKER AUDIO', h('small', {}, 'version 1, with every link ever shared from it')),
 		);
 		popover(this.menu, items, { align: 'end' });
